@@ -177,8 +177,8 @@ func (c *Client) doGetWithRetry(ctx context.Context, targetURL string, accept st
 		if accept != "" {
 			req.Header.Set("Accept", accept)
 		}
-		// Bypass EU GDPR consent interstitial on YouTube HTML pages
-		req.Header.Set("Cookie", "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb")
+		// Bypass EU GDPR consent interstitial and request English metadata
+		req.Header.Set("Cookie", "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb; PREF=hl=en&gl=US")
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {

@@ -13,6 +13,7 @@ export function YouTubeFeedPage() {
   const [filter, setFilter] = useState<'all' | 'unwatched' | 'watch_later'>('all')
   const [query, setQuery] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const [hasMore, setHasMore] = useState(true)
   const [playingYT, setPlayingYT] = useState<YouTubeVideo | null>(null)
 
   const loadMeta = async () => {
@@ -21,17 +22,24 @@ export function YouTubeFeedPage() {
     setCategories(cats)
   }
 
-  const loadFeed = async () => {
+  const loadFeed = async (append = false) => {
+    const offset = append ? videos.length : 0
     const params: Record<string, string | number | undefined> = {
       channel_id: channelId || undefined,
       category_id: categoryId || undefined,
       q: query || undefined,
       limit: 60,
+      offset,
     }
     if (filter === 'unwatched') params.watched = '0'
     if (filter === 'watch_later') params.watch_later = '1'
     const list = await api.youtubeFeed(params)
-    setVideos(list)
+    setHasMore(list.length === 60)
+    if (append) {
+      setVideos((prev) => [...prev, ...list])
+    } else {
+      setVideos(list)
+    }
   }
 
   useEffect(() => {
@@ -214,6 +222,17 @@ export function YouTubeFeedPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {hasMore && videos.length > 0 && (
+        <div className="flex justify-center pt-2">
+          <button
+            onClick={() => loadFeed(true)}
+            className="rounded-lg border border-[#262b36] bg-[#13161c] px-5 py-2 text-xs font-medium text-zinc-300 transition hover:border-indigo-500/50 hover:text-white"
+          >
+            Load More Videos
+          </button>
         </div>
       )}
 

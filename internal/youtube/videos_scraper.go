@@ -130,6 +130,13 @@ func extractVideosAndContinuation(node interface{}, channelID string, out *[]Par
 	walk = func(v interface{}) {
 		switch val := v.(type) {
 		case map[string]interface{}:
+			if lu, ok := val["lockupViewModel"].(map[string]interface{}); ok {
+				if pv, ok := parseLockupViewModel(lu, channelID); ok && !seen[pv.VideoID] {
+					seen[pv.VideoID] = true
+					*out = append(*out, pv)
+				}
+				return
+			}
 			if vr, ok := val["videoRenderer"].(map[string]interface{}); ok {
 				if pv, ok := parseVideoRenderer(vr, channelID); ok && !seen[pv.VideoID] {
 					seen[pv.VideoID] = true
@@ -159,6 +166,69 @@ func extractVideosAndContinuation(node interface{}, channelID string, out *[]Par
 
 	walk(node)
 	return nextToken
+}
+
+func parseLockupViewModel(lu map[string]interface{}, channelID string) (ParsedVideo, bool) {
+	vid, _ := lu["contentId"].(string)
+	if vid == "" {
+		return ParsedVideo{}, false
+	}
+	if ct, _ := lu["contentType"].(string); ct != "" && ct != "LOCKUP_CONTENT_TYPE_VIDEO" {
+		return ParsedVideo{}, false
+	}
+
+	metaWrap, _ := lu["metadata"].(map[string]interface{})
+	lm, _ := metaWrap["lockupMetadataViewModel"].(map[string]interface{})
+	titleObj, _ := lm["title"].(map[string]interface{})
+	title, _ := titleObj["content"].(string)
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return ParsedVideo{}, false
+	}
+
+	pubText := ""
+	if innerMeta, ok := lm["metadata"].(map[string]interface{}); ok {
+		if cm, ok := innerMeta["contentMetadataViewModel"].(map[string]interface{}); ok {
+			if rows, ok := cm["metadataRows"].([]interface{}); ok {
+				for _, r := range rows {
+					rm, _ := r.(map[string]interface{})
+					parts, _ := rm["metadataParts"].([]interface{})
+					for _, p := range parts {
+						pm, _ := p.(map[string]interface{})
+						if txt, ok := pm["text"].(map[string]interface{}); ok {
+							if c, ok := txt["content"].(string); ok && c != "" {
+								pubText = c
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	thumb := fmt.Sprintf("https://i.ytimg.com/vi/%s/hqdefault.jpg", vid)
+	if ci, ok := lu["contentImage"].(map[string]interface{}); ok {
+		if tv, ok := ci["thumbnailViewModel"].(map[string]interface{}); ok {
+			if img, ok := tv["image"].(map[string]interface{}); ok {
+				if srcs, ok := img["sources"].([]interface{}); ok && len(srcs) > 0 {
+					if last, ok := srcs[len(srcs)-1].(map[string]interface{}); ok {
+						if u, ok := last["url"].(string); ok && u != "" {
+							thumb = u
+						}
+					}
+				}
+			}
+		}
+	}
+
+	return ParsedVideo{
+		VideoID:      vid,
+		ChannelID:    channelID,
+		Title:        title,
+		ThumbnailURL: thumb,
+		VideoURL:     fmt.Sprintf("https://www.youtube.com/watch?v=%s", vid),
+		PublishedAt:  parseRelativeTime(pubText),
+	}, true
 }
 
 func parseVideoRenderer(vr map[string]interface{}, channelID string) (ParsedVideo, bool) {
