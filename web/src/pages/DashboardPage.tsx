@@ -1,0 +1,299 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Bookmark, Check, ExternalLink, Film, PlaySquare, Radio, SlidersHorizontal, Tv } from 'lucide-react'
+import { api } from '../api/client'
+import { MediaCard } from '../components/MediaCard'
+import { VideoPlayer } from '../components/VideoPlayer'
+import { useAuth } from '../context/AuthContext'
+import type { DashboardData, MediaItem } from '../types'
+
+export function DashboardPage() {
+  const { user } = useAuth()
+  const [data, setData] = useState<DashboardData | null>(null)
+  const [playing, setPlaying] = useState<MediaItem | null>(null)
+  const [customizing, setCustomizing] = useState(false)
+
+  const defaultSections = {
+    stats: true,
+    continue_watching: true,
+    latest_youtube: true,
+    recent_movies: true,
+    recent_episodes: true,
+    recommended: true,
+    channels: true,
+  }
+
+  const [sections, setSections] = useState<Record<string, boolean>>(() => {
+    try {
+      const parsed = JSON.parse(user?.preferences_json || '{}')
+      return { ...defaultSections, ...(parsed.dashboard_sections || {}) }
+    } catch {
+      return defaultSections
+    }
+  })
+
+  const load = () => {
+    api.dashboard().then(setData).catch(() => {})
+  }
+
+  useEffect(() => {
+    load()
+  }, [])
+
+  const toggleSection = async (key: string) => {
+    const next = { ...sections, [key]: !sections[key] }
+    setSections(next)
+    try {
+      const cur = JSON.parse(user?.preferences_json || '{}')
+      await api.updatePreferences({
+        preferences_json: JSON.stringify({ ...cur, dashboard_sections: next }),
+      })
+    } catch {
+      // ignore
+    }
+  }
+
+  const toggleYouTubeWatched = async (id: number, watched: boolean) => {
+    await api.setYouTubeVideoState(id, { watched: !watched })
+    load()
+  }
+
+  const toggleYouTubeWatchLater = async (id: number, watchLater: boolean) => {
+    await api.setYouTubeVideoState(id, { watch_later: !watchLater })
+    load()
+  }
+
+  if (!data) {
+    return <div className="py-16 text-center text-sm text-zinc-500">Loading dashboard...</div>
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-10">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            Welcome back, {user?.display_name}
+          </h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            Your personal library and followed YouTube channels in one place.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setCustomizing(!customizing)}
+          className="inline-flex items-center gap-2 rounded-lg border border-[#262b36] bg-[#13161c] px-3.5 py-2 text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:text-white"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          Customize Dashboard
+        </button>
+      </div>
+
+      {customizing && (
+        <div className="rounded-xl border border-[#262b36] bg-[#13161c] p-4">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Visible Dashboard Sections
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(sections).map(([key, enabled]) => (
+              <button
+                key={key}
+                onClick={() => toggleSection(key)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium capitalize transition ${
+                  enabled
+                    ? 'border-indigo-500/50 bg-indigo-600/20 text-indigo-200'
+                    : 'border-[#262b36] bg-[#0b0d10] text-zinc-500'
+                }`}
+              >
+                {key.replace('_', ' ')}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Stats */}
+      {sections.stats && (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <StatCard label="Movies" value={data.stats.total_movies} icon={<Film className="h-4 w-4 text-zinc-400" />} />
+          <StatCard label="TV Shows" value={data.stats.total_shows} sub={`${data.stats.total_episodes} episodes`} icon={<Tv className="h-4 w-4 text-zinc-400" />} />
+          <StatCard label="YouTube Channels" value={data.stats.total_youtube_channels} icon={<Radio className="h-4 w-4 text-zinc-400" />} />
+          <StatCard label="Unwatched Videos" value={data.stats.unwatched_youtube} icon={<PlaySquare className="h-4 w-4 text-zinc-400" />} />
+        </div>
+      )}
+
+      {/* Continue Watching */}
+      {sections.continue_watching && data.continue_watching.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold tracking-tight text-white">Continue Watching</h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {data.continue_watching.map((item) => (
+              <MediaCard key={item.id} item={item} onPlay={setPlaying} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Latest YouTube Uploads */}
+      {sections.latest_youtube && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold tracking-tight text-white">
+              Latest from Followed Channels
+            </h2>
+            <Link to="/youtube" className="text-xs font-medium text-indigo-400 hover:text-indigo-300">
+              View all uploads
+            </Link>
+          </div>
+          {data.latest_youtube.length === 0 ? (
+            <div className="rounded-xl border border-[#1e222b] bg-[#13161c] p-8 text-center">
+              <p className="text-sm text-zinc-400">No YouTube channels followed yet.</p>
+              <Link
+                to="/youtube/channels"
+                className="mt-3 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+              >
+                Add YouTube Channel
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {data.latest_youtube.slice(0, 8).map((v) => (
+                <div
+                  key={v.id}
+                  className={`flex flex-col overflow-hidden rounded-xl border border-[#1e222b] bg-[#13161c] transition hover:border-[#343b4a] ${
+                    v.watched ? 'opacity-60' : ''
+                  }`}
+                >
+                  <a
+                    href={v.video_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="relative aspect-video w-full overflow-hidden bg-black"
+                  >
+                    <img
+                      src={v.thumbnail_url}
+                      alt={v.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  </a>
+                  <div className="flex flex-1 flex-col justify-between p-3.5">
+                    <div>
+                      <a
+                        href={v.video_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="line-clamp-2 text-sm font-medium text-zinc-100 hover:text-white"
+                      >
+                        {v.title}
+                      </a>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        {v.channel_title} · {new Date(v.published_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-[#1e222b] pt-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => toggleYouTubeWatched(v.id, v.watched)}
+                          className={`rounded-md p-1.5 text-xs transition ${
+                            v.watched
+                              ? 'bg-emerald-500/20 text-emerald-400'
+                              : 'text-zinc-400 hover:bg-white/5 hover:text-white'
+                          }`}
+                          title={v.watched ? 'Mark unwatched' : 'Mark watched'}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => toggleYouTubeWatchLater(v.id, v.watch_later)}
+                          className={`rounded-md p-1.5 text-xs transition ${
+                            v.watch_later
+                              ? 'bg-indigo-500/20 text-indigo-400'
+                              : 'text-zinc-400 hover:bg-white/5 hover:text-white'
+                          }`}
+                          title="Watch Later"
+                        >
+                          <Bookmark className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <a
+                        href={v.video_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white"
+                      >
+                        Watch <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Recent Movies */}
+      {sections.recent_movies && data.recent_movies.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold tracking-tight text-white">Recently Added Movies</h2>
+            <Link to="/movies" className="text-xs font-medium text-indigo-400 hover:text-indigo-300">
+              Browse all
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {data.recent_movies.map((item) => (
+              <MediaCard key={item.id} item={item} onPlay={setPlaying} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recent Episodes */}
+      {sections.recent_episodes && data.recent_episodes.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold tracking-tight text-white">Recently Added Episodes</h2>
+            <Link to="/shows" className="text-xs font-medium text-indigo-400 hover:text-indigo-300">
+              Browse shows
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {data.recent_episodes.map((item) => (
+              <MediaCard key={item.id} item={item} onPlay={setPlaying} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recommended */}
+      {sections.recommended && data.recommended.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold tracking-tight text-white">Recommended from Library</h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+            {data.recommended.map((item) => (
+              <MediaCard key={item.id} item={item} onPlay={setPlaying} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {playing && (
+        <VideoPlayer media={playing} onClose={() => setPlaying(null)} onProgressSaved={load} />
+      )}
+    </div>
+  )
+}
+
+function StatCard({ label, value, sub, icon }: { label: string; value: number; sub?: string; icon: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-[#1e222b] bg-[#13161c] p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-zinc-400">{label}</span>
+        {icon}
+      </div>
+      <p className="mt-2 text-2xl font-semibold tracking-tight text-white">{value}</p>
+      {sub && <p className="mt-0.5 text-xs text-zinc-500">{sub}</p>}
+    </div>
+  )
+}

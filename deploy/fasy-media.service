@@ -1,0 +1,24 @@
+[Unit]
+Description=Fasy Media Self-Hosted Media Platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fasy-media
+Group=fasy-media
+WorkingDirectory=/opt/fasy-media
+EnvironmentFile=/opt/fasy-media/.env
+ExecStart=/opt/fasy-media/fasy-media
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=65536
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fasy-media
+
+[Install]
+WantedBy=multi-user.target

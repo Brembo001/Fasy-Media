@@ -1,0 +1,21 @@
+services:
+  fasy-media:
+    build: .
+    container_name: fasy-media
+    restart: unless-stopped
+    ports:
+      - "${FASY_PORT:-8096}:8096"
+    environment:
+      - FASY_HOST=0.0.0.0
+      - FASY_PORT=8096
+      - FASY_JWT_SECRET=${FASY_JWT_SECRET:-change-me-to-a-long-random-secret-string}
+      - FASY_YOUTUBE_API_KEY=${FASY_YOUTUBE_API_KEY:-}
+      - FASY_YOUTUBE_POLL_MINUTES=${FASY_YOUTUBE_POLL_MINUTES:-30}
+      - FASY_SCAN_INTERVAL_MINUTES=${FASY_SCAN_INTERVAL_MINUTES:-60}
+    volumes:
+      - fasy_data:/data
+      # Mount your personal media directories read-only or read-write:
+      - ${MEDIA_DIR:-./media}:/media:ro
+
+volumes:
+  fasy_data:

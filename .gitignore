@@ -1,0 +1,26 @@
+# Binaries & build artifacts
+/bin/
+/dist/
+fasy-media
+*.exe
+*.test
+*.out
+
+# Environment & local data
+.env
+*.db
+*.db-shm
+*.db-wal
+/data/
+/transcodes/
+
+# Frontend
+web/node_modules/
+web/dist/
+web/.vite/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
