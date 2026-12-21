@@ -39,14 +39,21 @@ func NewScanner(db *sql.DB, ffprobeBin string) *Scanner {
 
 // ScanLibrary walks the library's filesystem path, indexes media files, and removes missing ones.
 func (s *Scanner) ScanLibrary(ctx context.Context, lib models.Library) (int, error) {
-	if _, err := os.Stat(lib.Path); err != nil {
+	if strings.Contains(lib.Path, "..") {
+		return 0, os.ErrInvalid
+	}
+	cleanRoot := filepath.Clean(lib.Path)
+	if !filepath.IsAbs(cleanRoot) {
+		return 0, os.ErrInvalid
+	}
+	if _, err := os.Stat(cleanRoot); err != nil {
 		return 0, err
 	}
 
 	seenPaths := make(map[string]bool)
 	count := 0
 
-	err := filepath.WalkDir(lib.Path, func(path string, d fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(cleanRoot, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
 		}

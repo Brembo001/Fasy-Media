@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -67,7 +68,17 @@ func (s *Server) HandleCreateLibrary(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "media_type must be movies, shows, videos, or music")
 		return
 	}
-	if info, err := os.Stat(req.Path); err != nil || !info.IsDir() {
+	if strings.Contains(req.Path, "..") {
+		writeError(w, http.StatusBadRequest, "invalid directory path")
+		return
+	}
+	cleanPath, err := filepath.Abs(filepath.Clean(req.Path))
+	if err != nil || !filepath.IsAbs(cleanPath) {
+		writeError(w, http.StatusBadRequest, "invalid directory path")
+		return
+	}
+	req.Path = cleanPath
+	if info, err := os.Stat(cleanPath); err != nil || !info.IsDir() {
 		writeError(w, http.StatusBadRequest, "directory path does not exist on server")
 		return
 	}

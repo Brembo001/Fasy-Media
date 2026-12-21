@@ -10,8 +10,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var reSafeLang = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,10}$`)
 
 type SubtitleSearchResult struct {
 	FileID   int64  `json:"file_id"`
@@ -122,10 +125,14 @@ func (c *Client) DownloadOpenSubtitle(ctx context.Context, apiKey string, fileID
 	defer subResp.Body.Close()
 
 	stem := strings.TrimSuffix(mediaPath, filepath.Ext(mediaPath))
-	if lang == "" {
-		lang = "und"
+	cleanLang := strings.TrimSpace(lang)
+	if !reSafeLang.MatchString(cleanLang) {
+		cleanLang = "und"
 	}
-	dest := fmt.Sprintf("%s.%s.srt", stem, lang)
+	dest := filepath.Clean(fmt.Sprintf("%s.%s.srt", stem, cleanLang))
+	if filepath.Dir(dest) != filepath.Dir(filepath.Clean(mediaPath)) {
+		return "", fmt.Errorf("invalid subtitle destination path")
+	}
 	out, err := os.Create(dest)
 	if err != nil {
 		return "", err

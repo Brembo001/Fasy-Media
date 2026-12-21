@@ -13,7 +13,10 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-var reSRTTimestamp = regexp.MustCompile(`(\d{2}:\d{2}:\d{2}),(\d{3})`)
+var (
+	reSRTTimestamp = regexp.MustCompile(`(\d{2}:\d{2}:\d{2}),(\d{3})`)
+	reHLSSegment   = regexp.MustCompile(`^seg_[0-9]+\.ts$`)
+)
 
 func (s *Server) HandleDirectStream(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
@@ -82,11 +85,16 @@ func (s *Server) HandleHLSSegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seg := filepath.Base(chi.URLParam(r, "segment"))
-	if !strings.HasSuffix(seg, ".ts") {
+	if !reHLSSegment.MatchString(seg) {
 		writeError(w, http.StatusBadRequest, "invalid segment")
 		return
 	}
-	p := filepath.Join(s.Cfg.TranscodeDir, strconv.FormatInt(id, 10), seg)
+	baseDir := filepath.Clean(s.Cfg.TranscodeDir)
+	p := filepath.Join(baseDir, strconv.FormatInt(id, 10), seg)
+	if !strings.HasPrefix(p, baseDir+string(os.PathSeparator)) {
+		writeError(w, http.StatusBadRequest, "invalid segment path")
+		return
+	}
 	w.Header().Set("Content-Type", "video/mp2t")
 	http.ServeFile(w, r, p)
 }

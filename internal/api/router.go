@@ -111,16 +111,21 @@ func (s *Server) Router() http.Handler {
 
 	// Serve built SPA static files if available
 	if info, err := os.Stat(s.Cfg.WebDir); err == nil && info.IsDir() {
-		fs := http.FileServer(http.Dir(s.Cfg.WebDir))
+		webRoot := http.Dir(s.Cfg.WebDir)
+		fs := http.FileServer(webRoot)
 		r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, "/api/") {
 				http.NotFound(w, r)
 				return
 			}
-			target := filepath.Join(s.Cfg.WebDir, filepath.Clean(r.URL.Path))
-			if st, err := os.Stat(target); err == nil && !st.IsDir() {
-				fs.ServeHTTP(w, r)
-				return
+			f, err := webRoot.Open(r.URL.Path)
+			if err == nil {
+				st, statErr := f.Stat()
+				_ = f.Close()
+				if statErr == nil && !st.IsDir() {
+					fs.ServeHTTP(w, r)
+					return
+				}
 			}
 			http.ServeFile(w, r, filepath.Join(s.Cfg.WebDir, "index.html"))
 		})

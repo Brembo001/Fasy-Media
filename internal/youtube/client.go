@@ -99,23 +99,32 @@ func (c *Client) ResolveChannel(ctx context.Context, rawInput string) (*Resolved
 		return nil, fmt.Errorf("invalid YouTube URL: %w", err)
 	}
 
-	// If URL already contains /channel/UC...
-	if m := reCanonicalUC.FindStringSubmatch(targetURL); len(m) == 2 {
-		channelID := m[1]
-		res := &ResolvedChannel{
-			ChannelID:  channelID,
-			FeedURL:    FeedURLForChannel(channelID),
-			ChannelURL: "https://www.youtube.com/channel/" + channelID,
+	// Validate host is YouTube
+	host := strings.ToLower(parsedURL.Hostname())
+	if host != "youtube.com" && host != "www.youtube.com" && host != "m.youtube.com" && host != "youtu.be" {
+		return nil, fmt.Errorf("unsupported host %q: must be youtube.com or youtu.be", host)
+	}
+
+	// If URL path already contains /channel/UC...
+	if strings.HasPrefix(parsedURL.Path, "/channel/") {
+		seg := strings.Split(strings.TrimPrefix(parsedURL.Path, "/channel/"), "/")[0]
+		if reChannelID.MatchString(seg) {
+			channelID := seg
+			res := &ResolvedChannel{
+				ChannelID:  channelID,
+				FeedURL:    FeedURLForChannel(channelID),
+				ChannelURL: "https://www.youtube.com/channel/" + channelID,
+			}
+			_ = c.enrichFromHTML(ctx, res.ChannelURL, res)
+			feed, err := c.FetchFeed(ctx, res.FeedURL)
+			if err != nil {
+				return nil, err
+			}
+			if res.Title == "" {
+				res.Title = feed.ChannelTitle
+			}
+			return res, nil
 		}
-		_ = c.enrichFromHTML(ctx, res.ChannelURL, res)
-		feed, err := c.FetchFeed(ctx, res.FeedURL)
-		if err != nil {
-			return nil, err
-		}
-		if res.Title == "" {
-			res.Title = feed.ChannelTitle
-		}
-		return res, nil
 	}
 
 	if strings.HasPrefix(parsedURL.Path, "/@") {
