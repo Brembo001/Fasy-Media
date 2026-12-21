@@ -192,6 +192,8 @@ export interface CommitInfo {
   sha: string
   short: string
   message: string
+  body?: string
+  files?: string[]
   author: string
   date: string
 }

@@ -18,6 +18,8 @@ type CommitInfo struct {
 	SHA     string    `json:"sha"`
 	Short   string    `json:"short"`
 	Message string    `json:"message"`
+	Body    string    `json:"body,omitempty"`
+	Files   []string  `json:"files,omitempty"`
 	Author  string    `json:"author"`
 	Date    time.Time `json:"date"`
 }
@@ -131,14 +133,18 @@ func CheckGitHub(ctx context.Context) (*UpdateStatus, error) {
 }
 
 func readGitLog(ctx context.Context, ref string) []CommitInfo {
-	out, err := exec.CommandContext(ctx, "git", "log", ref, "-n", "15", "--format=%H%x1f%s%x1f%an%x1f%cI").Output()
+	out, err := exec.CommandContext(ctx, "git", "log", ref, "-n", "15", "--format=%H%x1f%s%x1f%b%x1f%an%x1f%cI%x1e").Output()
 	if err != nil {
 		return nil
 	}
 	var commits []CommitInfo
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		parts := strings.Split(line, "\x1f")
-		if len(parts) != 4 {
+	for _, rec := range strings.Split(strings.TrimSpace(string(out)), "\x1e") {
+		rec = strings.TrimSpace(rec)
+		if rec == "" {
+			continue
+		}
+		parts := strings.Split(rec, "\x1f")
+		if len(parts) != 5 {
 			continue
 		}
 		sha := strings.TrimSpace(parts[0])
@@ -146,12 +152,25 @@ func readGitLog(ctx context.Context, ref string) []CommitInfo {
 		if len(short) > 7 {
 			short = short[:7]
 		}
-		dt, _ := time.Parse(time.RFC3339, strings.TrimSpace(parts[3]))
+		dt, _ := time.Parse(time.RFC3339, strings.TrimSpace(parts[4]))
+
+		var files []string
+		if fOut, fErr := exec.CommandContext(ctx, "git", "diff-tree", "--no-commit-id", "--name-only", "-r", sha).Output(); fErr == nil {
+			for _, fl := range strings.Split(strings.TrimSpace(string(fOut)), "\n") {
+				fl = strings.TrimSpace(fl)
+				if fl != "" {
+					files = append(files, fl)
+				}
+			}
+		}
+
 		commits = append(commits, CommitInfo{
 			SHA:     sha,
 			Short:   short,
 			Message: strings.TrimSpace(parts[1]),
-			Author:  strings.TrimSpace(parts[2]),
+			Body:    strings.TrimSpace(parts[2]),
+			Files:   files,
+			Author:  strings.TrimSpace(parts[3]),
 			Date:    dt,
 		})
 	}

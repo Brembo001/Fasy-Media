@@ -2,6 +2,12 @@
 
 All notable changes to **Fasy Media** are documented in this file.
 
+## [0.1.2] - 2026-12-21
+
+### Added
+- **Interactive Update Prompt (Yes / No)**: Both Dashboard and Changelog now ask whether you want to download and install available updates, with explicit **Yes, Update** and **No** choices.
+- **Detailed Changelog View**: Displays categorized change badges, commit descriptions, and the exact modified files for every release/commit.
+
 ## [0.1.1] - 2026-12-21
 
 ### Security
