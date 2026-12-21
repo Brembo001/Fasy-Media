@@ -4,6 +4,8 @@
 
 Fasy Media unifies your personal movie, TV show, music, and video library with an automated, API-key-free YouTube channel monitoring feed — wrapped in a clean, minimalist dark interface.
 
+![Fasy Media Dashboard](docs/screenshots/dashboard.png)
+
 ---
 
 ## Key Features
