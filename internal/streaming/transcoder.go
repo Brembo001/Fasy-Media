@@ -33,8 +33,8 @@ func NewTranscoder(ffmpegBin, transcodeDir string) *Transcoder {
 }
 
 // EnsureHLS starts an on-demand FFmpeg HLS transcode for the given media item
-// and waits until the playlist is ready.
-func (t *Transcoder) EnsureHLS(ctx context.Context, mediaID int64, filePath string) (string, error) {
+// using software or hardware acceleration (vaapi, nvenc, qsv).
+func (t *Transcoder) EnsureHLS(ctx context.Context, mediaID int64, filePath, hwAccel string) (string, error) {
 	if !IsFFmpegAvailable(t.ffmpegBin) {
 		return "", fmt.Errorf("ffmpeg is not installed on the server")
 	}
@@ -53,21 +53,8 @@ func (t *Transcoder) EnsureHLS(ctx context.Context, mediaID int64, filePath stri
 			return "", err
 		}
 
-		cmd := exec.Command(t.ffmpegBin,
-			"-y",
-			"-i", filePath,
-			"-c:v", "libx264",
-			"-preset", "veryfast",
-			"-crf", "22",
-			"-c:a", "aac",
-			"-b:a", "192k",
-			"-ac", "2",
-			"-hls_time", "4",
-			"-hls_list_size", "0",
-			"-hls_segment_filename", filepath.Join(outDir, "seg_%05d.ts"),
-			"-f", "hls",
-			playlist,
-		)
+		args := buildFFmpegHLSArgs(filePath, outDir, playlist, hwAccel)
+		cmd := exec.Command(t.ffmpegBin, args...)
 		if err := cmd.Start(); err != nil {
 			t.mu.Unlock()
 			return "", fmt.Errorf("start ffmpeg: %w", err)
@@ -90,7 +77,6 @@ func (t *Transcoder) EnsureHLS(ctx context.Context, mediaID int64, filePath stri
 	}
 	t.mu.Unlock()
 
-	// Wait up to 12 seconds for master.m3u8 to appear
 	deadline := time.Now().Add(12 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(playlist); err == nil {
@@ -104,4 +90,40 @@ func (t *Transcoder) EnsureHLS(ctx context.Context, mediaID int64, filePath stri
 	}
 
 	return outDir, fmt.Errorf("timed out waiting for HLS playlist")
+}
+
+func buildFFmpegHLSArgs(filePath, outDir, playlist, hwAccel string) []string {
+	var args []string
+	switch hwAccel {
+	case "vaapi":
+		args = []string{
+			"-y", "-hwaccel", "vaapi", "-hwaccel_device", "/dev/dri/renderD128",
+			"-hwaccel_output_format", "vaapi", "-i", filePath,
+			"-vf", "format=nv12|vaapi,hwupload",
+			"-c:v", "h264_vaapi", "-qp", "22",
+		}
+	case "nvenc":
+		args = []string{
+			"-y", "-hwaccel", "cuda", "-i", filePath,
+			"-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23",
+		}
+	case "qsv":
+		args = []string{
+			"-y", "-hwaccel", "qsv", "-i", filePath,
+			"-c:v", "h264_qsv", "-global_quality", "23",
+		}
+	default:
+		args = []string{
+			"-y", "-i", filePath,
+			"-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+		}
+	}
+
+	args = append(args,
+		"-c:a", "aac", "-b:a", "192k", "-ac", "2",
+		"-hls_time", "4", "-hls_list_size", "0",
+		"-hls_segment_filename", filepath.Join(outDir, "seg_%05d.ts"),
+		"-f", "hls", playlist,
+	)
+	return args
 }

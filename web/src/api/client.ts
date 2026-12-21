@@ -121,8 +121,15 @@ export const api = {
     }),
 
   metadataProviders: () =>
-    request<{ tmdb_api_key: string; omdb_api_key: string; auto_enrich: boolean }>('/system/metadata-providers'),
-  saveMetadataProviders: (data: { tmdb_api_key: string; omdb_api_key: string; auto_enrich: boolean }) =>
+    request<{ tmdb_api_key: string; omdb_api_key: string; opensubtitles_api_key: string; auto_enrich: boolean }>(
+      '/system/metadata-providers',
+    ),
+  saveMetadataProviders: (data: {
+    tmdb_api_key: string
+    omdb_api_key: string
+    opensubtitles_api_key: string
+    auto_enrich: boolean
+  }) =>
     request<{ status: string }>('/system/metadata-providers', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -130,6 +137,21 @@ export const api = {
   enrichMedia: (id: number) =>
     request<{ status: string; source: string; overview: string; year: number }>(`/media/${id}/enrich`, {
       method: 'POST',
+    }),
+  transcodingSettings: () => request<{ hw_accel: string }>('/system/transcoding'),
+  saveTranscodingSettings: (hw_accel: string) =>
+    request<{ hw_accel: string }>('/system/transcoding', {
+      method: 'POST',
+      body: JSON.stringify({ hw_accel }),
+    }),
+  searchSubtitles: (q: string, lang = 'bg,en') =>
+    request<import('../types').SubtitleSearchResult[]>(
+      `/subtitles/search?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(lang)}`,
+    ),
+  downloadSubtitle: (mediaId: number, file_id: number, language: string) =>
+    request<import('../types').SubtitleTrack>(`/media/${mediaId}/subtitles/download`, {
+      method: 'POST',
+      body: JSON.stringify({ file_id, language }),
     }),
 
   media: (params: Record<string, string | number | undefined>) => {
@@ -179,6 +201,32 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(state),
     }),
+  importYouTubeSubscriptions: async (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    const token = getToken()
+    const res = await fetch('/api/youtube/import', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    })
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Import failed')
+    return res.json() as Promise<{ total_parsed: number; imported: number; skipped: number }>
+  },
+  loadChannelHistory: (id: number) =>
+    request<{ total_fetched: number; new_videos: number }>(`/youtube/channels/${id}/history`, {
+      method: 'POST',
+    }),
+  sponsorBlock: (videoID: string) =>
+    request<import('../types').SponsorSegment[]>(`/youtube/sponsorblock/${encodeURIComponent(videoID)}`),
+  youtubeRules: () => request<import('../types').YouTubeRule[]>('/youtube/rules'),
+  createYouTubeRule: (keyword: string, action: 'hide' | 'tag') =>
+    request<import('../types').YouTubeRule>('/youtube/rules', {
+      method: 'POST',
+      body: JSON.stringify({ keyword, action }),
+    }),
+  deleteYouTubeRule: (id: number) =>
+    request<{ status: string }>(`/youtube/rules/${id}`, { method: 'DELETE' }),
 }
 
 export function authMediaURL(path: string): string {

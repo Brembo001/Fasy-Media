@@ -42,6 +42,7 @@ func main() {
 	transcoder := streaming.NewTranscoder(cfg.FFmpegBin, cfg.TranscodeDir)
 	metaClient := metadata.NewClient(cfg.DataDir)
 	hub := ws.NewHub()
+	roomHub := ws.NewRoomHub()
 	scheduler := worker.NewScheduler(database, ytClient, scanner, hub)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,6 +59,7 @@ func main() {
 		Metadata:   metaClient,
 		Scheduler:  scheduler,
 		Hub:        hub,
+		RoomHub:    roomHub,
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)

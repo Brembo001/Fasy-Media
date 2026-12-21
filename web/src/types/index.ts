@@ -164,3 +164,25 @@ export interface NetworkInfo {
   port: number
   access_urls: string[]
 }
+
+export interface YouTubeRule {
+  id: number
+  user_id: number
+  keyword: string
+  action: 'hide' | 'tag'
+  created_at: string
+}
+
+export interface SponsorSegment {
+  category: string
+  segment: [number, number]
+  UUID: string
+}
+
+export interface SubtitleSearchResult {
+  file_id: number
+  file_name: string
+  language: string
+  release: string
+  downloads: number
+}

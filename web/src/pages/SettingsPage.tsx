@@ -15,7 +15,9 @@ export function SettingsPage() {
 
   const [tmdbKey, setTmdbKey] = useState('')
   const [omdbKey, setOmdbKey] = useState('')
+  const [openSubKey, setOpenSubKey] = useState('')
   const [autoEnrich, setAutoEnrich] = useState(false)
+  const [hwAccel, setHwAccel] = useState('none')
   const [metaSaved, setMetaSaved] = useState('')
 
   const [libName, setLibName] = useState('')
@@ -33,11 +35,17 @@ export function SettingsPage() {
     setLibraries(libs)
     setNetwork(net)
     if (isAdmin) {
-      const [u, mp] = await Promise.all([api.users(), api.metadataProviders()])
+      const [u, mp, tc] = await Promise.all([
+        api.users(),
+        api.metadataProviders(),
+        api.transcodingSettings(),
+      ])
       setUsers(u)
       setTmdbKey(mp.tmdb_api_key || '')
       setOmdbKey(mp.omdb_api_key || '')
+      setOpenSubKey(mp.opensubtitles_api_key || '')
       setAutoEnrich(!!mp.auto_enrich)
+      setHwAccel(tc.hw_accel || 'none')
     }
   }
 
@@ -267,12 +275,16 @@ export function SettingsPage() {
             onSubmit={async (e) => {
               e.preventDefault()
               setMetaSaved('')
-              await api.saveMetadataProviders({
-                tmdb_api_key: tmdbKey,
-                omdb_api_key: omdbKey,
-                auto_enrich: autoEnrich,
-              })
-              setMetaSaved('Metadata API keys saved.')
+              await Promise.all([
+                api.saveMetadataProviders({
+                  tmdb_api_key: tmdbKey,
+                  omdb_api_key: omdbKey,
+                  opensubtitles_api_key: openSubKey,
+                  auto_enrich: autoEnrich,
+                }),
+                api.saveTranscodingSettings(hwAccel),
+              ])
+              setMetaSaved('API keys & transcoding settings saved.')
             }}
             className="grid grid-cols-1 gap-3 md:grid-cols-2"
           >
@@ -295,6 +307,29 @@ export function SettingsPage() {
                 placeholder="Enter OMDb API key..."
                 className="w-full rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-2 font-mono text-xs text-white placeholder-zinc-600 outline-none focus:border-indigo-500"
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-400">OpenSubtitles API Key</label>
+              <input
+                type="password"
+                value={openSubKey}
+                onChange={(e) => setOpenSubKey(e.target.value)}
+                placeholder="Enter OpenSubtitles REST API key..."
+                className="w-full rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-2 font-mono text-xs text-white placeholder-zinc-600 outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-400">Hardware Transcoding (FFmpeg)</label>
+              <select
+                value={hwAccel}
+                onChange={(e) => setHwAccel(e.target.value)}
+                className="w-full rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+              >
+                <option value="none">Software (CPU - libx264)</option>
+                <option value="vaapi">Linux VA-API (AMD / Intel)</option>
+                <option value="nvenc">NVIDIA NVENC (CUDA)</option>
+                <option value="qsv">Intel Quick Sync (QSV)</option>
+              </select>
             </div>
             <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
               <label className="inline-flex items-center gap-2 text-xs text-zinc-300">

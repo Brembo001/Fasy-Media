@@ -23,6 +23,7 @@ type Server struct {
 	Metadata   *metadata.Client
 	Scheduler  *worker.Scheduler
 	Hub        *ws.Hub
+	RoomHub    *ws.RoomHub
 }
 
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {

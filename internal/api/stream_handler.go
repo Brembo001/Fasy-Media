@@ -59,7 +59,13 @@ func (s *Server) HandleHLSManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dir, err := s.Transcoder.EnsureHLS(r.Context(), id, filePath)
+	var hwAccel string
+	_ = s.DB.QueryRowContext(r.Context(), `SELECT value FROM app_settings WHERE key = 'hw_accel'`).Scan(&hwAccel)
+	if hwAccel == "" {
+		hwAccel = "none"
+	}
+
+	dir, err := s.Transcoder.EnsureHLS(r.Context(), id, filePath, hwAccel)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

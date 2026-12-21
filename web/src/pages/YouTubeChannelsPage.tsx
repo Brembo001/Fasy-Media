@@ -1,22 +1,30 @@
 import React, { useEffect, useState } from 'react'
-import { FolderPlus, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Filter, FolderPlus, History, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { api } from '../api/client'
-import type { YouTubeCategory, YouTubeChannel } from '../types'
+import type { YouTubeCategory, YouTubeChannel, YouTubeRule } from '../types'
 
 export function YouTubeChannelsPage() {
   const [channels, setChannels] = useState<YouTubeChannel[]>([])
   const [categories, setCategories] = useState<YouTubeCategory[]>([])
+  const [rules, setRules] = useState<YouTubeRule[]>([])
   const [input, setInput] = useState('')
   const [categoryID, setCategoryID] = useState<string>('')
   const [interval, setIntervalVal] = useState(30)
   const [newCatName, setNewCatName] = useState('')
+  const [newRuleKw, setNewRuleKw] = useState('')
   const [adding, setAdding] = useState(false)
+  const [statusMsg, setStatusMsg] = useState('')
   const [error, setError] = useState('')
 
   const load = async () => {
-    const [chs, cats] = await Promise.all([api.youtubeChannels(), api.youtubeCategories()])
+    const [chs, cats, rls] = await Promise.all([
+      api.youtubeChannels(),
+      api.youtubeCategories(),
+      api.youtubeRules(),
+    ])
     setChannels(chs)
     setCategories(cats)
+    setRules(rls)
   }
 
   useEffect(() => {
@@ -59,12 +67,43 @@ export function YouTubeChannelsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">YouTube Channels</h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Follow any channel using its URL, @handle, or channel ID — no API key required.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">YouTube Channels</h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            Follow any channel using its URL, @handle, or channel ID — no API key required.
+          </p>
+        </div>
+
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#262b36] bg-[#13161c] px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-indigo-500/50 hover:text-white">
+          <Upload className="h-3.5 w-3.5 text-indigo-400" />
+          Import (Takeout / NewPipe / OPML)
+          <input
+            type="file"
+            accept=".csv,.json,.opml,.xml"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              if (!f) return
+              setStatusMsg('Importing subscriptions...')
+              try {
+                const res = await api.importYouTubeSubscriptions(f)
+                setStatusMsg(`Imported ${res.imported} channels (${res.skipped} skipped).`)
+                await load()
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Import failed')
+                setStatusMsg('')
+              }
+            }}
+          />
+        </label>
       </div>
+
+      {statusMsg && (
+        <div className="rounded-lg border border-indigo-500/30 bg-indigo-950/20 px-4 py-2 text-xs text-indigo-200">
+          {statusMsg}
+        </div>
+      )}
 
       {/* Add Channel Form */}
       <form
@@ -166,6 +205,63 @@ export function YouTubeChannelsPage() {
         </div>
       </div>
 
+      {/* Keyword Rules */}
+      <div className="rounded-xl border border-[#1e222b] bg-[#13161c] p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Filter className="h-4 w-4 text-indigo-400" />
+            <h2 className="text-sm font-semibold text-white">Title Filter Rules (Auto-Hide)</h2>
+          </div>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!newRuleKw.trim()) return
+              await api.createYouTubeRule(newRuleKw.trim(), 'hide')
+              setNewRuleKw('')
+              await load()
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              value={newRuleKw}
+              onChange={(e) => setNewRuleKw(e.target.value)}
+              placeholder="Keyword (e.g. #shorts, Live)..."
+              className="rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-1.5 text-xs text-white placeholder-zinc-600 outline-none focus:border-indigo-500"
+            />
+            <button
+              type="submit"
+              className="rounded-lg border border-[#262b36] bg-[#1a1f29] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:text-white"
+            >
+              Add Rule
+            </button>
+          </form>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {rules.length === 0 ? (
+            <span className="text-xs text-zinc-500">No keyword filter rules yet.</span>
+          ) : (
+            rules.map((rl) => (
+              <span
+                key={rl.id}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-1 text-xs text-zinc-200"
+              >
+                Hide: <code className="text-indigo-300">{rl.keyword}</code>
+                <button
+                  onClick={async () => {
+                    await api.deleteYouTubeRule(rl.id)
+                    await load()
+                  }}
+                  className="text-zinc-500 hover:text-red-400"
+                >
+                  ×
+                </button>
+              </span>
+            ))
+          )}
+        </div>
+      </div>
+
       {/* Channels List */}
       <div className="space-y-3">
         {channels.map((ch) => (
@@ -216,6 +312,19 @@ export function YouTubeChannelsPage() {
                   </option>
                 ))}
               </select>
+
+              <button
+                onClick={async () => {
+                  setStatusMsg(`Loading full history for ${ch.title}...`)
+                  const res = await api.loadChannelHistory(ch.id)
+                  setStatusMsg(`Loaded ${res.total_fetched} videos (${res.new_videos} new) for ${ch.title}.`)
+                  await load()
+                }}
+                className="rounded-lg border border-[#262b36] p-2 text-zinc-400 transition hover:text-indigo-300"
+                title="Load entire channel history"
+              >
+                <History className="h-3.5 w-3.5" />
+              </button>
 
               <button
                 onClick={async () => {

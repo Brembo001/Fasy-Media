@@ -378,6 +378,13 @@ func (s *Server) queryYouTubeFeed(ctx context.Context, userID, channelID, catego
 		args = append(args, pat, pat, pat)
 	}
 
+	// Apply user's 'hide' keyword rules
+	conds = append(conds, `NOT EXISTS (
+		SELECT 1 FROM youtube_rules r
+		WHERE r.user_id = ? AND r.action = 'hide' AND LOWER(v.title) LIKE '%' || LOWER(r.keyword) || '%'
+	)`)
+	args = append(args, userID)
+
 	where := ""
 	if len(conds) > 0 {
 		where = "WHERE " + strings.Join(conds, " AND ")

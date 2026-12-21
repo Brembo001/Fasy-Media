@@ -61,11 +61,29 @@ func (s *Server) Router() http.Handler {
 			r.Post("/youtube/refresh-all", s.HandleRefreshAllYouTube)
 			r.Get("/youtube/feed", s.HandleYouTubeFeed)
 			r.Post("/youtube/videos/{id}/state", s.HandleYouTubeVideoState)
+			r.Post("/youtube/import", s.HandleImportYouTube)
+			r.Get("/youtube/sponsorblock/{videoID}", s.HandleSponsorBlock)
+			r.Get("/youtube/rules", s.HandleListYouTubeRules)
+			r.Post("/youtube/rules", s.HandleCreateYouTubeRule)
+			r.Delete("/youtube/rules/{id}", s.HandleDeleteYouTubeRule)
+			r.Post("/youtube/channels/{id}/history", s.HandleLoadChannelHistory)
+
+			// Subtitles search & download
+			r.Get("/subtitles/search", s.HandleSearchSubtitles)
+			r.Post("/media/{id}/subtitles/download", s.HandleDownloadSubtitle)
+
+			// Transcoding settings view
+			r.Get("/system/transcoding", s.HandleGetTranscodingSettings)
 
 			// WebSocket
 			r.Get("/ws", func(w http.ResponseWriter, r *http.Request) {
 				claims := GetClaims(r.Context())
 				s.Hub.ServeWS(w, r, claims.UserID)
+			})
+			r.Get("/ws/room/{code}", func(w http.ResponseWriter, r *http.Request) {
+				claims := GetClaims(r.Context())
+				code := chi.URLParam(r, "code")
+				s.RoomHub.ServeRoomWS(w, r, code, claims.Username)
 			})
 
 			// Admin-only endpoints
@@ -81,6 +99,7 @@ func (s *Server) Router() http.Handler {
 				r.Post("/media/{id}/enrich", s.HandleEnrichMedia)
 				r.Get("/system/metadata-providers", s.HandleGetMetadataProviders)
 				r.Post("/system/metadata-providers", s.HandleSaveMetadataProviders)
+				r.Post("/system/transcoding", s.HandleSaveTranscodingSettings)
 				r.Post("/system/network", s.HandleSetNetwork)
 			})
 		})

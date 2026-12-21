@@ -16,6 +16,7 @@ import {
 import { api, getToken } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import type { NotificationItem } from '../types'
+import { MiniAudioPlayer } from './MiniAudioPlayer'
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: Home },
@@ -187,9 +188,10 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 p-6 lg:p-8">
+        <main className="flex-1 p-6 pb-24 lg:p-8 lg:pb-24">
           <Outlet />
         </main>
+        <MiniAudioPlayer />
       </div>
     </div>
   )

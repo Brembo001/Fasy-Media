@@ -135,6 +135,14 @@ type YouTubeVideo struct {
 	WatchLater       bool      `json:"watch_later"`
 }
 
+type YouTubeRule struct {
+	ID        int64     `json:"id"`
+	UserID    int64     `json:"user_id"`
+	Keyword   string    `json:"keyword"`
+	Action    string    `json:"action"` // hide, tag
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Notification struct {
 	ID        int64     `json:"id"`
 	UserID    int64     `json:"user_id"`

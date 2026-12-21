@@ -4,6 +4,7 @@ import { api, authMediaURL } from '../api/client'
 import { MediaCard } from '../components/MediaCard'
 import { UploadMediaModal } from '../components/UploadMediaModal'
 import { VideoPlayer } from '../components/VideoPlayer'
+import { useAudio } from '../context/AudioContext'
 import { useAuth } from '../context/AuthContext'
 import type { MediaItem, ShowSummary } from '../types'
 
@@ -13,6 +14,7 @@ interface LibraryPageProps {
 
 export function LibraryPage({ mode }: LibraryPageProps) {
   const { user } = useAuth()
+  const { playTrack } = useAudio()
   const isAdmin = user?.role === 'admin'
   const [items, setItems] = useState<MediaItem[]>([])
   const [shows, setShows] = useState<ShowSummary[]>([])
@@ -171,7 +173,13 @@ export function LibraryPage({ mode }: LibraryPageProps) {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {items.map((item) => (
             <div key={item.id} className="relative group/wrap">
-              <MediaCard item={item} onPlay={setPlaying} />
+              <MediaCard
+                item={item}
+                onPlay={(m) => {
+                  if (m.media_type === 'track') playTrack(m)
+                  else setPlaying(m)
+                }}
+              />
               {isAdmin && (
                 <button
                   onClick={async (e) => {
@@ -197,7 +205,12 @@ export function LibraryPage({ mode }: LibraryPageProps) {
       )}
 
       {playing && (
-        <VideoPlayer media={playing} onClose={() => setPlaying(null)} onProgressSaved={load} />
+        <VideoPlayer
+          media={playing}
+          onClose={() => setPlaying(null)}
+          onSelectMedia={setPlaying}
+          onProgressSaved={load}
+        />
       )}
 
       {showUpload && (

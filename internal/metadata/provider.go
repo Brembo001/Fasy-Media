@@ -24,9 +24,10 @@ type EnrichResult struct {
 }
 
 type ProviderConfig struct {
-	TMDBKey    string `json:"tmdb_api_key"`
-	OMDBKey    string `json:"omdb_api_key"`
-	AutoEnrich bool   `json:"auto_enrich"`
+	TMDBKey          string `json:"tmdb_api_key"`
+	OMDBKey          string `json:"omdb_api_key"`
+	OpenSubtitlesKey string `json:"opensubtitles_api_key"`
+	AutoEnrich       bool   `json:"auto_enrich"`
 }
 
 type Client struct {
