@@ -2,6 +2,14 @@
 
 All notable changes to **Fasy Media** are documented in this file.
 
+## [0.1.1] - 2026-12-21
+
+### Security
+- **Fixed all Dependabot vulnerabilities (19/19)**:
+  - Upgraded `github.com/go-chi/chi/v5` from `v5.2.1` to `v5.5.0` (fixes IP spoofing in `RealIP` / `ClientIPFromXFF` and Host header open redirect).
+  - Upgraded `golang.org/x/crypto` from `v0.36.0` to `v0.62.0` and `golang.org/x/sys` to `v0.51.0` (fixes all SSH/crypto CVEs).
+- **GitHub Security & CI**: Enabled Dependabot alerts, Dependabot security updates, Secret Scanning with Push Protection, Private Vulnerability Reporting, and CodeQL CI workflows.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added
