@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Bookmark, Check, ExternalLink, RefreshCw, Search } from 'lucide-react'
+import { Bookmark, Check, Play, RefreshCw, Search } from 'lucide-react'
 import { api } from '../api/client'
+import { YouTubePlayerModal } from '../components/YouTubePlayerModal'
 import type { YouTubeCategory, YouTubeChannel, YouTubeVideo } from '../types'
 
 export function YouTubeFeedPage() {
@@ -12,6 +13,7 @@ export function YouTubeFeedPage() {
   const [filter, setFilter] = useState<'all' | 'unwatched' | 'watch_later'>('all')
   const [query, setQuery] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const [playingYT, setPlayingYT] = useState<YouTubeVideo | null>(null)
 
   const loadMeta = async () => {
     const [chs, cats] = await Promise.all([api.youtubeChannels(), api.youtubeCategories()])
@@ -149,11 +151,10 @@ export function YouTubeFeedPage() {
                 v.watched ? 'opacity-60' : ''
               }`}
             >
-              <a
-                href={v.video_url}
-                target="_blank"
-                rel="noreferrer"
-                className="relative aspect-video w-full overflow-hidden bg-black"
+              <button
+                type="button"
+                onClick={() => setPlayingYT(v)}
+                className="relative aspect-video w-full overflow-hidden bg-black text-left"
               >
                 <img
                   src={v.thumbnail_url}
@@ -161,17 +162,16 @@ export function YouTubeFeedPage() {
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
-              </a>
+              </button>
               <div className="flex flex-1 flex-col justify-between p-4">
                 <div>
-                  <a
-                    href={v.video_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="line-clamp-2 text-sm font-medium text-white hover:text-indigo-300"
+                  <button
+                    type="button"
+                    onClick={() => setPlayingYT(v)}
+                    className="line-clamp-2 text-left text-sm font-medium text-white hover:text-indigo-300"
                   >
                     {v.title}
-                  </a>
+                  </button>
                   <p className="mt-1.5 text-xs text-zinc-400">{v.channel_title}</p>
                   <p className="mt-0.5 text-[11px] text-zinc-500">
                     {new Date(v.published_at).toLocaleString()}
@@ -203,19 +203,33 @@ export function YouTubeFeedPage() {
                       <Bookmark className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <a
-                    href={v.video_url}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => setPlayingYT(v)}
                     className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
                   >
-                    Open <ExternalLink className="h-3 w-3" />
-                  </a>
+                    <Play className="h-3 w-3" /> Play
+                  </button>
                 </div>
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {playingYT && (
+        <YouTubePlayerModal
+          video={playingYT}
+          onClose={() => setPlayingYT(null)}
+          onToggleWatched={async (v) => {
+            await toggleWatched(v)
+            setPlayingYT((cur) => (cur ? { ...cur, watched: !cur.watched } : null))
+          }}
+          onToggleWatchLater={async (v) => {
+            await toggleWatchLater(v)
+            setPlayingYT((cur) => (cur ? { ...cur, watch_later: !cur.watch_later } : null))
+          }}
+        />
       )}
     </div>
   )

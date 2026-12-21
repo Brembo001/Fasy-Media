@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Heart, Search, Tv } from 'lucide-react'
+import { ArrowLeft, Heart, Search, Sparkles, Tv, Upload } from 'lucide-react'
 import { api, authMediaURL } from '../api/client'
 import { MediaCard } from '../components/MediaCard'
+import { UploadMediaModal } from '../components/UploadMediaModal'
 import { VideoPlayer } from '../components/VideoPlayer'
+import { useAuth } from '../context/AuthContext'
 import type { MediaItem, ShowSummary } from '../types'
 
 interface LibraryPageProps {
@@ -10,12 +12,16 @@ interface LibraryPageProps {
 }
 
 export function LibraryPage({ mode }: LibraryPageProps) {
+  const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const [items, setItems] = useState<MediaItem[]>([])
   const [shows, setShows] = useState<ShowSummary[]>([])
   const [selectedSeries, setSelectedSeries] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [favOnly, setFavOnly] = useState(false)
   const [playing, setPlaying] = useState<MediaItem | null>(null)
+  const [showUpload, setShowUpload] = useState(false)
+  const [enrichMsg, setEnrichMsg] = useState('')
   const [loading, setLoading] = useState(true)
 
   const load = async () => {
@@ -101,8 +107,24 @@ export function LibraryPage({ mode }: LibraryPageProps) {
               Favorites
             </button>
           )}
+
+          {isAdmin && (
+            <button
+              onClick={() => setShowUpload(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-indigo-500"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload
+            </button>
+          )}
         </div>
       </div>
+
+      {enrichMsg && (
+        <div className="rounded-lg border border-[#262b36] bg-[#13161c] px-4 py-2 text-xs text-zinc-300">
+          {enrichMsg}
+        </div>
+      )}
 
       {loading ? (
         <div className="py-16 text-center text-sm text-zinc-500">Loading...</div>
@@ -148,13 +170,42 @@ export function LibraryPage({ mode }: LibraryPageProps) {
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {items.map((item) => (
-            <MediaCard key={item.id} item={item} onPlay={setPlaying} />
+            <div key={item.id} className="relative group/wrap">
+              <MediaCard item={item} onPlay={setPlaying} />
+              {isAdmin && (
+                <button
+                  onClick={async (e) => {
+                    e.stopPropagation()
+                    setEnrichMsg('Fetching metadata...')
+                    try {
+                      const res = await api.enrichMedia(item.id)
+                      setEnrichMsg(`Updated "${item.title}" from ${res.source.toUpperCase()}`)
+                      load()
+                    } catch (err) {
+                      setEnrichMsg(err instanceof Error ? err.message : 'Metadata fetch failed')
+                    }
+                  }}
+                  title="Fetch Metadata (TMDb / OMDb)"
+                  className="absolute top-2.5 left-2.5 rounded-full bg-black/70 p-1.5 text-zinc-300 opacity-0 transition group-hover/wrap:opacity-100 hover:text-indigo-400"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
 
       {playing && (
         <VideoPlayer media={playing} onClose={() => setPlaying(null)} onProgressSaved={load} />
+      )}
+
+      {showUpload && (
+        <UploadMediaModal
+          defaultType={mode === 'movies' ? 'movies' : mode === 'shows' ? 'shows' : 'videos'}
+          onClose={() => setShowUpload(false)}
+          onUploaded={load}
+        />
       )}
     </div>
   )

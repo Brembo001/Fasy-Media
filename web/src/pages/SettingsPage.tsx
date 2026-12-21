@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { FolderPlus, Globe, Lock, RefreshCw, Trash2, UserPlus } from 'lucide-react'
+import { FolderPlus, Globe, Key, Lock, RefreshCw, Trash2, UserPlus } from 'lucide-react'
 import { api } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import type { Library, NetworkInfo, User } from '../types'
@@ -12,6 +12,11 @@ export function SettingsPage() {
   const [users, setUsers] = useState<User[]>([])
   const [network, setNetwork] = useState<NetworkInfo | null>(null)
   const [networkNotice, setNetworkNotice] = useState('')
+
+  const [tmdbKey, setTmdbKey] = useState('')
+  const [omdbKey, setOmdbKey] = useState('')
+  const [autoEnrich, setAutoEnrich] = useState(false)
+  const [metaSaved, setMetaSaved] = useState('')
 
   const [libName, setLibName] = useState('')
   const [libPath, setLibPath] = useState('')
@@ -28,8 +33,11 @@ export function SettingsPage() {
     setLibraries(libs)
     setNetwork(net)
     if (isAdmin) {
-      const u = await api.users()
+      const [u, mp] = await Promise.all([api.users(), api.metadataProviders()])
       setUsers(u)
+      setTmdbKey(mp.tmdb_api_key || '')
+      setOmdbKey(mp.omdb_api_key || '')
+      setAutoEnrich(!!mp.auto_enrich)
     }
   }
 
@@ -241,6 +249,74 @@ export function SettingsPage() {
           )}
         </div>
       </section>
+
+      {/* Metadata APIs (Admin only) */}
+      {isAdmin && (
+        <section className="rounded-xl border border-[#1e222b] bg-[#13161c] p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <Key className="h-4 w-4 text-indigo-400" />
+            <div>
+              <h2 className="text-sm font-semibold text-white">Movie & TV Metadata APIs</h2>
+              <p className="text-xs text-zinc-400">
+                Connect TMDb or OMDb API keys to fetch posters, backdrops, overviews, and release years.
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setMetaSaved('')
+              await api.saveMetadataProviders({
+                tmdb_api_key: tmdbKey,
+                omdb_api_key: omdbKey,
+                auto_enrich: autoEnrich,
+              })
+              setMetaSaved('Metadata API keys saved.')
+            }}
+            className="grid grid-cols-1 gap-3 md:grid-cols-2"
+          >
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-400">TMDb API Key</label>
+              <input
+                type="password"
+                value={tmdbKey}
+                onChange={(e) => setTmdbKey(e.target.value)}
+                placeholder="Enter TMDb v3 API key..."
+                className="w-full rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-2 font-mono text-xs text-white placeholder-zinc-600 outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-400">OMDb API Key</label>
+              <input
+                type="password"
+                value={omdbKey}
+                onChange={(e) => setOmdbKey(e.target.value)}
+                placeholder="Enter OMDb API key..."
+                className="w-full rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-2 font-mono text-xs text-white placeholder-zinc-600 outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={autoEnrich}
+                  onChange={(e) => setAutoEnrich(e.target.checked)}
+                  className="rounded border-[#262b36] bg-[#0b0d10]"
+                />
+                Automatically enrich new items when possible
+              </label>
+              <button
+                type="submit"
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+              >
+                Save API Keys
+              </button>
+            </div>
+          </form>
+          {metaSaved && <p className="text-xs text-emerald-400">{metaSaved}</p>}
+        </section>
+      )}
 
       {/* Users (Admin only) */}
       {isAdmin && (

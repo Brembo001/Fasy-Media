@@ -4,13 +4,15 @@ import { Bookmark, Check, ExternalLink, Film, PlaySquare, Radio, SlidersHorizont
 import { api } from '../api/client'
 import { MediaCard } from '../components/MediaCard'
 import { VideoPlayer } from '../components/VideoPlayer'
+import { YouTubePlayerModal } from '../components/YouTubePlayerModal'
 import { useAuth } from '../context/AuthContext'
-import type { DashboardData, MediaItem } from '../types'
+import type { DashboardData, MediaItem, YouTubeVideo } from '../types'
 
 export function DashboardPage() {
   const { user } = useAuth()
   const [data, setData] = useState<DashboardData | null>(null)
   const [playing, setPlaying] = useState<MediaItem | null>(null)
+  const [playingYT, setPlayingYT] = useState<YouTubeVideo | null>(null)
   const [customizing, setCustomizing] = useState(false)
 
   const defaultSections = {
@@ -163,11 +165,10 @@ export function DashboardPage() {
                     v.watched ? 'opacity-60' : ''
                   }`}
                 >
-                  <a
-                    href={v.video_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="relative aspect-video w-full overflow-hidden bg-black"
+                  <button
+                    type="button"
+                    onClick={() => setPlayingYT(v)}
+                    className="relative aspect-video w-full overflow-hidden bg-black text-left"
                   >
                     <img
                       src={v.thumbnail_url}
@@ -175,17 +176,16 @@ export function DashboardPage() {
                       loading="lazy"
                       className="h-full w-full object-cover"
                     />
-                  </a>
+                  </button>
                   <div className="flex flex-1 flex-col justify-between p-3.5">
                     <div>
-                      <a
-                        href={v.video_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="line-clamp-2 text-sm font-medium text-zinc-100 hover:text-white"
+                      <button
+                        type="button"
+                        onClick={() => setPlayingYT(v)}
+                        className="line-clamp-2 text-left text-sm font-medium text-zinc-100 hover:text-white"
                       >
                         {v.title}
-                      </a>
+                      </button>
                       <p className="mt-1 text-xs text-zinc-500">
                         {v.channel_title} · {new Date(v.published_at).toLocaleDateString()}
                       </p>
@@ -280,6 +280,21 @@ export function DashboardPage() {
 
       {playing && (
         <VideoPlayer media={playing} onClose={() => setPlaying(null)} onProgressSaved={load} />
+      )}
+
+      {playingYT && (
+        <YouTubePlayerModal
+          video={playingYT}
+          onClose={() => setPlayingYT(null)}
+          onToggleWatched={(v) => {
+            toggleYouTubeWatched(v.id, v.watched)
+            setPlayingYT({ ...v, watched: !v.watched })
+          }}
+          onToggleWatchLater={(v) => {
+            toggleYouTubeWatchLater(v.id, v.watch_later)
+            setPlayingYT({ ...v, watch_later: !v.watch_later })
+          }}
+        />
       )}
     </div>
   )

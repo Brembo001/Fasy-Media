@@ -84,6 +84,53 @@ export const api = {
     request<Library>('/libraries', { method: 'POST', body: JSON.stringify(data) }),
   deleteLibrary: (id: number) => request<{ status: string }>(`/libraries/${id}`, { method: 'DELETE' }),
   scanLibrary: (id: number) => request<{ status: string; count: number }>(`/libraries/${id}/scan`, { method: 'POST' }),
+  uploadMedia: (
+    libraryId: number,
+    file: File,
+    opts: { series_name?: string; season?: number },
+    onProgress?: (pct: number) => void,
+  ) =>
+    new Promise<{ status: string; file_path: string; count: number }>((resolve, reject) => {
+      const form = new FormData()
+      form.append('file', file)
+      if (opts.series_name) form.append('series_name', opts.series_name)
+      if (opts.season) form.append('season', String(opts.season))
+
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `/api/libraries/${libraryId}/upload`)
+      const token = getToken()
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && onProgress) {
+          onProgress(Math.round((e.loaded / e.total) * 100))
+        }
+      }
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(JSON.parse(xhr.responseText))
+        } else {
+          try {
+            reject(new Error(JSON.parse(xhr.responseText).error || 'Upload failed'))
+          } catch {
+            reject(new Error(`Upload failed (${xhr.status})`))
+          }
+        }
+      }
+      xhr.onerror = () => reject(new Error('Network error during upload'))
+      xhr.send(form)
+    }),
+
+  metadataProviders: () =>
+    request<{ tmdb_api_key: string; omdb_api_key: string; auto_enrich: boolean }>('/system/metadata-providers'),
+  saveMetadataProviders: (data: { tmdb_api_key: string; omdb_api_key: string; auto_enrich: boolean }) =>
+    request<{ status: string }>('/system/metadata-providers', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  enrichMedia: (id: number) =>
+    request<{ status: string; source: string; overview: string; year: number }>(`/media/${id}/enrich`, {
+      method: 'POST',
+    }),
 
   media: (params: Record<string, string | number | undefined>) => {
     const sp = new URLSearchParams()

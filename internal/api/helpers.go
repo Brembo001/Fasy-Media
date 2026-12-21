@@ -7,6 +7,7 @@ import (
 
 	"github.com/Brembo001/Fasy-Media/internal/config"
 	"github.com/Brembo001/Fasy-Media/internal/library"
+	"github.com/Brembo001/Fasy-Media/internal/metadata"
 	"github.com/Brembo001/Fasy-Media/internal/streaming"
 	"github.com/Brembo001/Fasy-Media/internal/worker"
 	"github.com/Brembo001/Fasy-Media/internal/ws"
@@ -19,6 +20,7 @@ type Server struct {
 	YT         *youtube.Client
 	Scanner    *library.Scanner
 	Transcoder *streaming.Transcoder
+	Metadata   *metadata.Client
 	Scheduler  *worker.Scheduler
 	Hub        *ws.Hub
 }

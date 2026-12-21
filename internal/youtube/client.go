@@ -15,7 +15,9 @@ import (
 var (
 	reChannelID     = regexp.MustCompile(`^UC[a-zA-Z0-9_-]{22}$`)
 	reCanonicalUC   = regexp.MustCompile(`youtube\.com/channel/(UC[a-zA-Z0-9_-]{22})`)
+	reRSSLink       = regexp.MustCompile(`feeds/videos\.xml\?channel_id=(UC[a-zA-Z0-9_-]{22})`)
 	reExternalID    = regexp.MustCompile(`"externalId"\s*:\s*"(UC[a-zA-Z0-9_-]{22})"`)
+	reJSONChannelID = regexp.MustCompile(`"channelId"\s*:\s*"(UC[a-zA-Z0-9_-]{22})"`)
 	reMetaChannelID = regexp.MustCompile(`<meta\s+itemprop="identifier"\s+content="(UC[a-zA-Z0-9_-]{22})"`)
 	reBrowseID      = regexp.MustCompile(`"browseId"\s*:\s*"(UC[a-zA-Z0-9_-]{22})"`)
 	reOGImage       = regexp.MustCompile(`<meta\s+property="og:image"\s+content="([^"]+)"`)
@@ -40,7 +42,7 @@ type Client struct {
 func NewClient() *Client {
 	return &Client{
 		httpClient: &http.Client{
-			Timeout: 15 * time.Second,
+			Timeout: 20 * time.Second,
 		},
 	}
 }
@@ -50,7 +52,7 @@ func FeedURLForChannel(channelID string) string {
 	return "https://www.youtube.com/feeds/videos.xml?channel_id=" + url.QueryEscape(channelID)
 }
 
-// ResolveChannel resolves any YouTube channel URL, @handle, or UC... channel ID
+// ResolveChannel resolves any YouTube channel URL, video URL, @handle, or UC... channel ID
 // without requiring an API key.
 func (c *Client) ResolveChannel(ctx context.Context, rawInput string) (*ResolvedChannel, error) {
 	input := strings.TrimSpace(rawInput)
@@ -61,16 +63,20 @@ func (c *Client) ResolveChannel(ctx context.Context, rawInput string) (*Resolved
 	// Direct UC... channel ID
 	if reChannelID.MatchString(input) {
 		feedURL := FeedURLForChannel(input)
+		res := &ResolvedChannel{
+			ChannelID:  input,
+			FeedURL:    feedURL,
+			ChannelURL: "https://www.youtube.com/channel/" + input,
+		}
+		_ = c.enrichFromHTML(ctx, res.ChannelURL, res)
 		feed, err := c.FetchFeed(ctx, feedURL)
 		if err != nil {
 			return nil, fmt.Errorf("fetch feed for %s: %w", input, err)
 		}
-		return &ResolvedChannel{
-			ChannelID:  input,
-			Title:      feed.ChannelTitle,
-			FeedURL:    feedURL,
-			ChannelURL: "https://www.youtube.com/channel/" + input,
-		}, nil
+		if res.Title == "" {
+			res.Title = feed.ChannelTitle
+		}
+		return res, nil
 	}
 
 	// Normalize handle or URL
@@ -101,7 +107,6 @@ func (c *Client) ResolveChannel(ctx context.Context, rawInput string) (*Resolved
 			FeedURL:    FeedURLForChannel(channelID),
 			ChannelURL: "https://www.youtube.com/channel/" + channelID,
 		}
-		// Try fetching page metadata (avatar/description) best-effort, then RSS feed
 		_ = c.enrichFromHTML(ctx, res.ChannelURL, res)
 		feed, err := c.FetchFeed(ctx, res.FeedURL)
 		if err != nil {
@@ -120,7 +125,7 @@ func (c *Client) ResolveChannel(ctx context.Context, rawInput string) (*Resolved
 		}
 	}
 
-	// Fetch channel HTML page to extract UC... channel_id and avatar
+	// Fetch page HTML (works for /@handle, /c/..., /user/..., /watch?v=..., youtu.be/...)
 	res := &ResolvedChannel{
 		Handle:     handle,
 		ChannelURL: targetURL,
@@ -129,11 +134,19 @@ func (c *Client) ResolveChannel(ctx context.Context, rawInput string) (*Resolved
 		return nil, err
 	}
 	if res.ChannelID == "" {
-		return nil, fmt.Errorf("could not find YouTube channel ID from %q", rawInput)
+		return nil, fmt.Errorf("could not resolve YouTube channel ID from %q", rawInput)
 	}
 
 	res.FeedURL = FeedURLForChannel(res.ChannelID)
 	res.ChannelURL = "https://www.youtube.com/channel/" + res.ChannelID
+
+	// If we resolved from a video URL, fetch the actual channel page for clean avatar & title
+	if strings.Contains(targetURL, "watch?v=") || strings.Contains(targetURL, "youtu.be/") || strings.Contains(targetURL, "/shorts/") {
+		res.Title = ""
+		res.ThumbnailURL = ""
+		res.Description = ""
+		_ = c.enrichFromHTML(ctx, res.ChannelURL, res)
+	}
 
 	feed, err := c.FetchFeed(ctx, res.FeedURL)
 	if err != nil {
@@ -145,15 +158,45 @@ func (c *Client) ResolveChannel(ctx context.Context, rawInput string) (*Resolved
 	return res, nil
 }
 
-func (c *Client) enrichFromHTML(ctx context.Context, pageURL string, res *ResolvedChannel) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+func (c *Client) doGetWithRetry(ctx context.Context, targetURL string, accept string) (*http.Response, error) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt) * 500 * time.Millisecond):
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		// Bypass EU GDPR consent interstitial on YouTube HTML pages
+		req.Header.Set("Cookie", "SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb")
 
-	resp, err := c.httpClient.Do(req)
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if resp.StatusCode >= 500 {
+			resp.Body.Close()
+			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+			continue
+		}
+		return resp, nil
+	}
+	return nil, lastErr
+}
+
+func (c *Client) enrichFromHTML(ctx context.Context, pageURL string, res *ResolvedChannel) error {
+	resp, err := c.doGetWithRetry(ctx, pageURL, "text/html,application/xhtml+xml")
 	if err != nil {
 		return fmt.Errorf("fetch channel page: %w", err)
 	}
@@ -163,15 +206,15 @@ func (c *Client) enrichFromHTML(ctx context.Context, pageURL string, res *Resolv
 		return fmt.Errorf("channel page returned HTTP %d", resp.StatusCode)
 	}
 
-	// Read up to 2MB of HTML
-	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	// Read up to 3MB of HTML
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 3<<20))
 	if err != nil {
 		return err
 	}
 	body := string(bodyBytes)
 
 	if res.ChannelID == "" {
-		for _, re := range []*regexp.Regexp{reCanonicalUC, reMetaChannelID, reExternalID, reBrowseID} {
+		for _, re := range []*regexp.Regexp{reRSSLink, reCanonicalUC, reMetaChannelID, reExternalID, reJSONChannelID, reBrowseID} {
 			if m := re.FindStringSubmatch(body); len(m) == 2 {
 				res.ChannelID = m[1]
 				break
@@ -191,15 +234,9 @@ func (c *Client) enrichFromHTML(ctx context.Context, pageURL string, res *Resolv
 	return nil
 }
 
-// FetchFeed downloads and parses a YouTube Atom RSS feed.
+// FetchFeed downloads and parses a YouTube Atom RSS feed with retries.
 func (c *Client) FetchFeed(ctx context.Context, feedURL string) (*ParsedFeed, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "FasyMedia/0.1 (+https://github.com/Brembo001/Fasy-Media)")
-
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.doGetWithRetry(ctx, feedURL, "application/atom+xml,application/xml,text/xml")
 	if err != nil {
 		return nil, err
 	}

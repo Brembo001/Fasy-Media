@@ -14,6 +14,7 @@ import (
 	"github.com/Brembo001/Fasy-Media/internal/config"
 	"github.com/Brembo001/Fasy-Media/internal/db"
 	"github.com/Brembo001/Fasy-Media/internal/library"
+	"github.com/Brembo001/Fasy-Media/internal/metadata"
 	"github.com/Brembo001/Fasy-Media/internal/streaming"
 	"github.com/Brembo001/Fasy-Media/internal/worker"
 	"github.com/Brembo001/Fasy-Media/internal/ws"
@@ -39,6 +40,7 @@ func main() {
 	ytClient := youtube.NewClient()
 	scanner := library.NewScanner(database, cfg.FFprobeBin)
 	transcoder := streaming.NewTranscoder(cfg.FFmpegBin, cfg.TranscodeDir)
+	metaClient := metadata.NewClient(cfg.DataDir)
 	hub := ws.NewHub()
 	scheduler := worker.NewScheduler(database, ytClient, scanner, hub)
 
@@ -53,6 +55,7 @@ func main() {
 		YT:         ytClient,
 		Scanner:    scanner,
 		Transcoder: transcoder,
+		Metadata:   metaClient,
 		Scheduler:  scheduler,
 		Hub:        hub,
 	}
