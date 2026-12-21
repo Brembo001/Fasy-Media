@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -49,84 +50,121 @@ func CheckGitHub(ctx context.Context) (*UpdateStatus, error) {
 		status.ChangelogMD = string(b)
 	}
 
+	// Primary: use git fetch + git log (works for both private & public repos via gh credential helper)
+	fetchCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+
+	if err := exec.CommandContext(fetchCtx, "git", "fetch", "origin", "main", "--quiet").Run(); err == nil {
+		if out, err := exec.CommandContext(fetchCtx, "git", "rev-parse", "origin/main").Output(); err == nil {
+			status.LatestCommit = strings.TrimSpace(string(out))
+		}
+		if out, err := exec.CommandContext(fetchCtx, "git", "rev-list", "--count", "HEAD..origin/main").Output(); err == nil {
+			status.AheadCount, _ = strconv.Atoi(strings.TrimSpace(string(out)))
+		}
+		if local != "" && status.LatestCommit != "" && local != status.LatestCommit && status.AheadCount > 0 {
+			status.UpdateAvailable = true
+		}
+		if commits := readGitLog(fetchCtx, "origin/main"); len(commits) > 0 {
+			status.Changelog = commits
+			return status, nil
+		}
+	}
+
+	// Fallback: public GitHub API (for non-git deployments)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, repoCommitsURL, nil)
+	if err == nil {
+		req.Header.Set("User-Agent", "FasyMedia/0.1")
+		req.Header.Set("Accept", "application/vnd.github+json")
+		client := &http.Client{Timeout: 10 * time.Second}
+		if resp, err := client.Do(req); err == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode < 400 {
+				var raw []struct {
+					SHA    string `json:"sha"`
+					Commit struct {
+						Message string `json:"message"`
+						Author  struct {
+							Name string    `json:"name"`
+							Date time.Time `json:"date"`
+						} `json:"author"`
+					} `json:"commit"`
+				}
+				if err := json.NewDecoder(resp.Body).Decode(&raw); err == nil && len(raw) > 0 {
+					status.LatestCommit = raw[0].SHA
+					foundLocal := false
+					for _, c := range raw {
+						short := c.SHA
+						if len(short) > 7 {
+							short = short[:7]
+						}
+						msg := strings.Split(c.Commit.Message, "\n")[0]
+						status.Changelog = append(status.Changelog, CommitInfo{
+							SHA:     c.SHA,
+							Short:   short,
+							Message: msg,
+							Author:  c.Commit.Author.Name,
+							Date:    c.Commit.Author.Date,
+						})
+						if local != "" && c.SHA == local {
+							foundLocal = true
+						} else if !foundLocal && local != "" {
+							status.AheadCount++
+						}
+					}
+					if local != "" && status.LatestCommit != "" && local != status.LatestCommit {
+						status.UpdateAvailable = true
+					}
+					return status, nil
+				}
+			}
+		}
+	}
+
+	// Final fallback: local git log HEAD
+	if commits := readGitLog(ctx, "HEAD"); len(commits) > 0 {
+		status.Changelog = commits
+		if status.LatestCommit == "" {
+			status.LatestCommit = local
+		}
+	}
+	return status, nil
+}
+
+func readGitLog(ctx context.Context, ref string) []CommitInfo {
+	out, err := exec.CommandContext(ctx, "git", "log", ref, "-n", "15", "--format=%H%x1f%s%x1f%an%x1f%cI").Output()
 	if err != nil {
-		return status, err
+		return nil
 	}
-	req.Header.Set("User-Agent", "FasyMedia/0.1")
-	req.Header.Set("Accept", "application/vnd.github+json")
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return status, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		return status, fmt.Errorf("GitHub API returned HTTP %d", resp.StatusCode)
-	}
-
-	var raw []struct {
-		SHA    string `json:"sha"`
-		Commit struct {
-			Message string `json:"message"`
-			Author  struct {
-				Name string    `json:"name"`
-				Date time.Time `json:"date"`
-			} `json:"author"`
-		} `json:"commit"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return status, err
-	}
-
-	if len(raw) > 0 {
-		status.LatestCommit = raw[0].SHA
-	}
-
-	foundLocal := false
-	for _, c := range raw {
-		short := c.SHA
+	var commits []CommitInfo
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		parts := strings.Split(line, "\x1f")
+		if len(parts) != 4 {
+			continue
+		}
+		sha := strings.TrimSpace(parts[0])
+		short := sha
 		if len(short) > 7 {
 			short = short[:7]
 		}
-		msg := strings.Split(c.Commit.Message, "\n")[0]
-		ci := CommitInfo{
-			SHA:     c.SHA,
+		dt, _ := time.Parse(time.RFC3339, strings.TrimSpace(parts[3]))
+		commits = append(commits, CommitInfo{
+			SHA:     sha,
 			Short:   short,
-			Message: msg,
-			Author:  c.Commit.Author.Name,
-			Date:    c.Commit.Author.Date,
-		}
-		status.Changelog = append(status.Changelog, ci)
-
-		if local != "" && c.SHA == local {
-			foundLocal = true
-		} else if !foundLocal && local != "" {
-			status.AheadCount++
-		}
+			Message: strings.TrimSpace(parts[1]),
+			Author:  strings.TrimSpace(parts[2]),
+			Date:    dt,
+		})
 	}
-
-	if local != "" && status.LatestCommit != "" && local != status.LatestCommit {
-		status.UpdateAvailable = true
-		if !foundLocal && status.AheadCount == 0 {
-			status.AheadCount = len(status.Changelog)
-		}
-	}
-
-	return status, nil
+	return commits
 }
 
 // PerformAutoUpdate pulls the latest code from origin/main without touching
 // user data (data/, .env, media/), rebuilds frontend & backend, and replaces bin/fasy-media.
 func PerformAutoUpdate(ctx context.Context) (string, error) {
-	// 1. Pull latest changes (fast-forward only to avoid overwriting local files)
 	if out, err := exec.CommandContext(ctx, "git", "pull", "--ff-only", "origin", "main").CombinedOutput(); err != nil {
 		return string(out), fmt.Errorf("git pull failed: %w (%s)", err, string(out))
 	}
 
-	// 2. Rebuild frontend if npm is available
 	if _, err := exec.LookPath("npm"); err == nil {
 		cmd := exec.CommandContext(ctx, "npm", "run", "build")
 		cmd.Dir = "web"
@@ -135,7 +173,6 @@ func PerformAutoUpdate(ctx context.Context) (string, error) {
 		}
 	}
 
-	// 3. Rebuild Go binary atomically
 	if _, err := exec.LookPath("go"); err == nil {
 		cmd := exec.CommandContext(ctx, "go", "build", "-ldflags=-s -w", "-o", "bin/fasy-media.new", "./cmd/server")
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")

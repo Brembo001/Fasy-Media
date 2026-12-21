@@ -145,11 +145,38 @@ export function ChangelogPage() {
         <section className="rounded-xl border border-[#1e222b] bg-[#13161c] p-5 space-y-3">
           <div className="flex items-center gap-2">
             <FileText className="h-4 w-4 text-indigo-400" />
-            <h2 className="text-sm font-semibold text-white">Release Notes (CHANGELOG.md)</h2>
+            <h2 className="text-sm font-semibold text-white">Release Notes</h2>
           </div>
-          <pre className="whitespace-pre-wrap rounded-lg border border-[#262b36] bg-[#0b0d10] p-4 font-sans text-xs leading-relaxed text-zinc-300">
-            {status.changelog_md}
-          </pre>
+          <div className="space-y-2 rounded-lg border border-[#262b36] bg-[#0b0d10] p-4 text-xs leading-relaxed text-zinc-300">
+            {status.changelog_md.split('\n').map((line, i) => {
+              const t = line.trim()
+              if (!t) return <div key={i} className="h-1" />
+              if (t.startsWith('## ')) {
+                return <h3 key={i} className="pt-2 text-sm font-semibold text-white">{t.slice(3)}</h3>
+              }
+              if (t.startsWith('### ')) {
+                return <h4 key={i} className="pt-1 text-xs font-semibold uppercase tracking-wider text-indigo-400">{t.slice(4)}</h4>
+              }
+              if (t.startsWith('# ')) return null
+              if (t.startsWith('- ')) {
+                const clean = t.slice(2).replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1')
+                const colonIdx = clean.indexOf(':')
+                if (colonIdx > 0 && colonIdx < 40) {
+                  return (
+                    <div key={i} className="flex gap-2 pl-2">
+                      <span className="text-indigo-400">•</span>
+                      <span>
+                        <strong className="font-medium text-white">{clean.slice(0, colonIdx)}:</strong>
+                        {clean.slice(colonIdx + 1)}
+                      </span>
+                    </div>
+                  )
+                }
+                return <div key={i} className="pl-2">• {clean}</div>
+              }
+              return <p key={i} className="text-zinc-400">{t.replace(/\*\*(.+?)\*\*/g, '$1')}</p>
+            })}
+          </div>
         </section>
       )}
     </div>
