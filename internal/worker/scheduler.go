@@ -9,6 +9,7 @@ import (
 
 	"github.com/Brembo001/Fasy-Media/internal/library"
 	"github.com/Brembo001/Fasy-Media/internal/models"
+	"github.com/Brembo001/Fasy-Media/internal/updater"
 	"github.com/Brembo001/Fasy-Media/internal/ws"
 	"github.com/Brembo001/Fasy-Media/internal/youtube"
 )
@@ -40,18 +41,68 @@ func (s *Scheduler) Start(ctx context.Context) {
 			return
 		case <-time.After(5 * time.Second):
 			s.PollDueYouTubeChannels(ctx)
+			s.CheckForGitHubUpdate(ctx)
 		}
 	}()
 
+	ticks := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			ticks++
 			s.PollDueYouTubeChannels(ctx)
 			s.ScanDueLibraries(ctx)
+			if ticks%30 == 0 {
+				s.CheckForGitHubUpdate(ctx)
+			}
 		}
 	}
+}
+
+// CheckForGitHubUpdate checks GitHub for new commits and creates an in-app notification once per commit.
+func (s *Scheduler) CheckForGitHubUpdate(ctx context.Context) {
+	status, err := updater.CheckGitHub(ctx)
+	if err != nil || !status.UpdateAvailable || status.LatestCommit == "" {
+		return
+	}
+
+	var lastNotified string
+	_ = s.db.QueryRowContext(ctx, `SELECT value FROM app_settings WHERE key = 'last_notified_commit'`).Scan(&lastNotified)
+	if lastNotified == status.LatestCommit {
+		return
+	}
+
+	_, _ = s.db.ExecContext(ctx, `
+		INSERT INTO app_settings (key, value, updated_at) VALUES ('last_notified_commit', ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+	`, status.LatestCommit)
+
+	msg := fmt.Sprintf("%d new commit(s) available on GitHub (%s)", status.AheadCount, status.LatestCommit[:7])
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM users WHERE role = 'admin'`)
+	if err != nil {
+		return
+	}
+	var adminIDs []int64
+	for rows.Next() {
+		var uid int64
+		if err := rows.Scan(&uid); err == nil {
+			adminIDs = append(adminIDs, uid)
+		}
+	}
+	rows.Close()
+
+	for _, uid := range adminIDs {
+		_, _ = s.db.ExecContext(ctx, `
+			INSERT INTO notifications (user_id, type, title, message, link)
+			VALUES (?, 'update', 'Update Available', ?, '/changelog')
+		`, uid, msg)
+	}
+	s.hub.Broadcast("system:update", map[string]interface{}{
+		"commit":  status.LatestCommit,
+		"message": msg,
+	})
 }
 
 // PollDueYouTubeChannels checks any followed YouTube channel whose interval has elapsed.

@@ -19,6 +19,7 @@ export function DashboardPage() {
   const [showChangelog, setShowChangelog] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [updateMsg, setUpdateMsg] = useState('')
+  const [dismissedUpdate, setDismissedUpdate] = useState(false)
 
   const defaultSections = {
     stats: true,
@@ -45,7 +46,15 @@ export function DashboardPage() {
 
   useEffect(() => {
     load()
-    api.checkUpdates().then(setUpdateInfo).catch(() => {})
+    api
+      .checkUpdates()
+      .then((u) => {
+        setUpdateInfo(u)
+        if (u?.latest_commit && localStorage.getItem(`fasy_dismissed_${u.latest_commit}`) === '1') {
+          setDismissedUpdate(true)
+        }
+      })
+      .catch(() => {})
   }, [])
 
   const handleAutoUpdate = async () => {
@@ -110,18 +119,18 @@ export function DashboardPage() {
       </div>
 
       {/* GitHub Update Notification Banner */}
-      {updateInfo?.update_available && (
+      {updateInfo?.update_available && !dismissedUpdate && (
         <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/20 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <DownloadCloud className="h-5 w-5 text-indigo-400 shrink-0" />
               <div>
                 <p className="text-sm font-semibold text-white">
-                  New update available on GitHub ({updateInfo.ahead_count} commit{updateInfo.ahead_count === 1 ? '' : 's'} ahead)
+                  New update available on GitHub ({updateInfo.ahead_count} commit{updateInfo.ahead_count === 1 ? '' : 's'} ahead) — Download &amp; install now?
                 </p>
                 <p className="text-xs text-zinc-400">
                   Current: <code className="text-zinc-300">{updateInfo.current_commit.slice(0, 7)}</code> → Latest:{' '}
-                  <code className="text-indigo-300">{updateInfo.latest_commit.slice(0, 7)}</code> (your database, settings & media are safe)
+                  <code className="text-indigo-300">{updateInfo.latest_commit.slice(0, 7)}</code> (your database, settings &amp; media are preserved)
                 </p>
               </div>
             </div>
@@ -135,14 +144,28 @@ export function DashboardPage() {
                 {showChangelog ? 'Hide Changelog' : 'Changelog'}
               </button>
               {isAdmin && (
-                <button
-                  onClick={handleAutoUpdate}
-                  disabled={updating}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  <DownloadCloud className="h-3.5 w-3.5" />
-                  {updating ? 'Updating...' : 'Auto-Update'}
-                </button>
+                <>
+                  <button
+                    onClick={handleAutoUpdate}
+                    disabled={updating}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {updating ? 'Updating...' : 'Yes, Update'}
+                  </button>
+                  <button
+                    disabled={updating}
+                    onClick={() => {
+                      if (updateInfo.latest_commit) {
+                        localStorage.setItem(`fasy_dismissed_${updateInfo.latest_commit}`, '1')
+                      }
+                      setDismissedUpdate(true)
+                    }}
+                    className="rounded-lg border border-[#262b36] bg-[#13161c] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white disabled:opacity-50"
+                  >
+                    No
+                  </button>
+                </>
               )}
             </div>
           </div>
