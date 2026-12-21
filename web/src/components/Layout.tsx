@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   Bell,
   Clock,
+  FileText,
   Film,
   Home,
   LogOut,
@@ -26,6 +27,7 @@ const navItems = [
   { to: '/media-other', label: 'Videos & Music', icon: Music },
   { to: '/youtube', label: 'YouTube Feed', icon: PlaySquare },
   { to: '/youtube/channels', label: 'Channels', icon: Radio },
+  { to: '/changelog', label: 'Changelog', icon: FileText },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 

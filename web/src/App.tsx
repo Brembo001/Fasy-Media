@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { AudioProvider } from './context/AudioContext'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import { ChangelogPage } from './pages/ChangelogPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LibraryPage } from './pages/LibraryPage'
 import { LoginPage } from './pages/LoginPage'
@@ -33,6 +34,7 @@ function AppRoutes() {
         <Route path="/media-other" element={<LibraryPage mode="other" />} />
         <Route path="/youtube" element={<YouTubeFeedPage />} />
         <Route path="/youtube/channels" element={<YouTubeChannelsPage />} />
+        <Route path="/changelog" element={<ChangelogPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
