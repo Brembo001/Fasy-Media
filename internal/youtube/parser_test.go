@@ -25,6 +25,14 @@ func TestParseAtomFeed(t *testing.T) {
       <media:description>Hello world</media:description>
     </media:group>
   </entry>
+  <entry>
+    <id>yt:video:short123</id>
+    <yt:videoId>short123</yt:videoId>
+    <yt:channelId>UC1234567890123456789012</yt:channelId>
+    <title>A Short Video</title>
+    <link rel="alternate" href="https://www.youtube.com/shorts/short123"/>
+    <published>2026-12-20T13:00:00+00:00</published>
+  </entry>
 </feed>`
 
 	feed, err := ParseAtomFeed(strings.NewReader(xmlData))

@@ -91,6 +91,10 @@ func ParseAtomFeed(r io.Reader) (*ParsedFeed, error) {
 		}
 
 		link := strings.TrimSpace(e.Link.Href)
+		if strings.Contains(link, "/shorts/") {
+			// Skip YouTube Shorts
+			continue
+		}
 		if link == "" {
 			link = fmt.Sprintf("https://www.youtube.com/watch?v=%s", vid)
 		}

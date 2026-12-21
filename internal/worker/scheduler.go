@@ -98,21 +98,64 @@ func (s *Scheduler) PollDueYouTubeChannels(ctx context.Context) {
 	}
 }
 
-// RefreshChannel fetches the RSS feed for a single channel and inserts new videos.
+// RefreshChannel fetches regular videos (excluding Shorts) from the channel's /videos tab
+// and enriches recent timestamps from the RSS feed.
 func (s *Scheduler) RefreshChannel(ctx context.Context, channelDBID int64, feedURL string) (int, error) {
-	feed, err := s.yt.FetchFeed(ctx, feedURL)
 	now := time.Now().UTC()
-	if err != nil {
-		_, _ = s.db.ExecContext(ctx, `UPDATE youtube_channels SET last_checked_at = ?, last_error = ? WHERE id = ?`, now, err.Error(), channelDBID)
-		return 0, err
+
+	var channelID string
+	var existingCount int
+	_ = s.db.QueryRowContext(ctx, `SELECT channel_id FROM youtube_channels WHERE id = ?`, channelDBID).Scan(&channelID)
+	_ = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM youtube_videos WHERE channel_db_id = ?`, channelDBID).Scan(&existingCount)
+
+	maxPages := 1
+	if existingCount < 20 {
+		// Initial backfill: fetch up to 25 pages (~750 regular videos, zero Shorts)
+		maxPages = 25
+	}
+
+	var allVideos []youtube.ParsedVideo
+	var fetchErr error
+
+	if channelID != "" {
+		if scraped, err := s.yt.FetchChannelVideos(ctx, channelID, maxPages); err == nil && len(scraped) > 0 {
+			allVideos = append(allVideos, scraped...)
+		} else if err != nil {
+			fetchErr = err
+		}
+	}
+
+	// Also fetch RSS feed (Shorts already filtered out) for exact RFC3339 timestamps on latest videos
+	rssByID := make(map[string]youtube.ParsedVideo)
+	if feed, err := s.yt.FetchFeed(ctx, feedURL); err == nil {
+		for _, v := range feed.Videos {
+			rssByID[v.VideoID] = v
+		}
+		if len(allVideos) == 0 {
+			allVideos = append(allVideos, feed.Videos...)
+		}
+	} else if len(allVideos) == 0 {
+		if fetchErr == nil {
+			fetchErr = err
+		}
+		_, _ = s.db.ExecContext(ctx, `UPDATE youtube_channels SET last_checked_at = ?, last_error = ? WHERE id = ?`, now, fetchErr.Error(), channelDBID)
+		return 0, fetchErr
 	}
 
 	inserted := 0
-	for _, v := range feed.Videos {
+	for _, v := range allVideos {
+		if rssV, ok := rssByID[v.VideoID]; ok {
+			v.PublishedAt = rssV.PublishedAt
+			if rssV.Description != "" {
+				v.Description = rssV.Description
+			}
+		}
 		res, err := s.db.ExecContext(ctx, `
-			INSERT OR IGNORE INTO youtube_videos (video_id, channel_db_id, title, description, thumbnail_url, video_url, published_at)
+			INSERT INTO youtube_videos (video_id, channel_db_id, title, description, thumbnail_url, video_url, published_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
-		`, v.VideoID, channelDBID, v.Title, v.Description, v.ThumbnailURL, v.VideoURL, v.PublishedAt)
+			ON CONFLICT(video_id) DO UPDATE SET
+				published_at = CASE WHEN ? THEN excluded.published_at ELSE youtube_videos.published_at END
+		`, v.VideoID, channelDBID, v.Title, v.Description, v.ThumbnailURL, v.VideoURL, v.PublishedAt, rssByID[v.VideoID].VideoID != "")
 		if err == nil {
 			if n, _ := res.RowsAffected(); n > 0 {
 				inserted++
