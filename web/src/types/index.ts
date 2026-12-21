@@ -187,3 +187,20 @@ export interface SubtitleSearchResult {
   release: string
   downloads: number
 }
+
+export interface CommitInfo {
+  sha: string
+  short: string
+  message: string
+  author: string
+  date: string
+}
+
+export interface UpdateStatus {
+  current_commit: string
+  latest_commit: string
+  update_available: boolean
+  ahead_count: number
+  changelog: CommitInfo[]
+  changelog_md: string
+}

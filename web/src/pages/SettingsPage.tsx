@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
-import { FolderPlus, Globe, Key, Lock, RefreshCw, Trash2, UserPlus } from 'lucide-react'
+import { DownloadCloud, FolderPlus, Globe, Key, Lock, RefreshCw, Trash2, UserPlus } from 'lucide-react'
 import { api } from '../api/client'
 import { useAuth } from '../context/AuthContext'
-import type { Library, NetworkInfo, User } from '../types'
+import type { Library, NetworkInfo, UpdateStatus, User } from '../types'
 
 export function SettingsPage() {
   const { user, health } = useAuth()
@@ -19,6 +19,9 @@ export function SettingsPage() {
   const [autoEnrich, setAutoEnrich] = useState(false)
   const [hwAccel, setHwAccel] = useState('none')
   const [metaSaved, setMetaSaved] = useState('')
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null)
+  const [updating, setUpdating] = useState(false)
+  const [updateMsg, setUpdateMsg] = useState('')
 
   const [libName, setLibName] = useState('')
   const [libPath, setLibPath] = useState('')
@@ -35,10 +38,11 @@ export function SettingsPage() {
     setLibraries(libs)
     setNetwork(net)
     if (isAdmin) {
-      const [u, mp, tc] = await Promise.all([
+      const [u, mp, tc, upd] = await Promise.all([
         api.users(),
         api.metadataProviders(),
         api.transcodingSettings(),
+        api.checkUpdates().catch(() => null),
       ])
       setUsers(u)
       setTmdbKey(mp.tmdb_api_key || '')
@@ -46,6 +50,7 @@ export function SettingsPage() {
       setOpenSubKey(mp.opensubtitles_api_key || '')
       setAutoEnrich(!!mp.auto_enrich)
       setHwAccel(tc.hw_accel || 'none')
+      setUpdateStatus(upd)
     }
   }
 
@@ -350,6 +355,74 @@ export function SettingsPage() {
             </div>
           </form>
           {metaSaved && <p className="text-xs text-emerald-400">{metaSaved}</p>}
+        </section>
+      )}
+
+      {/* System Updates & Changelog (Admin only) */}
+      {isAdmin && (
+        <section className="rounded-xl border border-[#1e222b] bg-[#13161c] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <DownloadCloud className="h-4 w-4 text-indigo-400" />
+              <div>
+                <h2 className="text-sm font-semibold text-white">Updates & Changelog</h2>
+                <p className="text-xs text-zinc-400">
+                  {updateStatus?.update_available
+                    ? `Update available (${updateStatus.ahead_count} commits ahead on GitHub)`
+                    : 'Fasy Media is up to date.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={async () => {
+                  const u = await api.checkUpdates()
+                  setUpdateStatus(u)
+                }}
+                className="rounded-lg border border-[#262b36] bg-[#0b0d10] px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white"
+              >
+                Check GitHub
+              </button>
+              {updateStatus?.update_available && (
+                <button
+                  disabled={updating}
+                  onClick={async () => {
+                    setUpdating(true)
+                    setUpdateMsg('Updating from GitHub & rebuilding...')
+                    try {
+                      await api.autoUpdate()
+                      setUpdateMsg('Updated! Restarting & reloading...')
+                      setTimeout(() => window.location.reload(), 3000)
+                    } catch (err) {
+                      setUpdateMsg(err instanceof Error ? err.message : 'Update failed')
+                      setUpdating(false)
+                    }
+                  }}
+                  className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {updating ? 'Updating...' : 'Auto-Update'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {updateMsg && <p className="text-xs text-indigo-300">{updateMsg}</p>}
+
+          {updateStatus && updateStatus.changelog.length > 0 && (
+            <div className="max-h-52 space-y-1.5 overflow-y-auto rounded-lg border border-[#262b36] bg-[#0b0d10] p-3">
+              {updateStatus.changelog.map((c) => (
+                <div key={c.sha} className="flex items-baseline justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <code className="mr-2 text-indigo-400">{c.short}</code>
+                    <span className="text-zinc-200">{c.message}</span>
+                  </div>
+                  <span className="shrink-0 text-[11px] text-zinc-500">
+                    {new Date(c.date).toLocaleDateString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

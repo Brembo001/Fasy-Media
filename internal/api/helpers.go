@@ -24,6 +24,7 @@ type Server struct {
 	Scheduler  *worker.Scheduler
 	Hub        *ws.Hub
 	RoomHub    *ws.RoomHub
+	RestartFn  func()
 }
 
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {

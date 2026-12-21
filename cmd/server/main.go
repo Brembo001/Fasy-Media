@@ -68,6 +68,10 @@ func main() {
 		Handler:           srv.Router(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	srv.RestartFn = func() {
+		_ = httpServer.Close()
+		_ = database.Close()
+	}
 
 	go func() {
 		log.Printf("Fasy Media listening on http://%s (bind=%s)", addr, cfg.Host)

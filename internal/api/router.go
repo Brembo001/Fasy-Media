@@ -74,8 +74,9 @@ func (s *Server) Router() http.Handler {
 			r.Get("/subtitles/search", s.HandleSearchSubtitles)
 			r.Post("/media/{id}/subtitles/download", s.HandleDownloadSubtitle)
 
-			// Transcoding settings view
+			// Transcoding & Updates view
 			r.Get("/system/transcoding", s.HandleGetTranscodingSettings)
+			r.Get("/system/updates", s.HandleCheckUpdates)
 
 			// WebSocket
 			r.Get("/ws", func(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +103,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/system/metadata-providers", s.HandleGetMetadataProviders)
 				r.Post("/system/metadata-providers", s.HandleSaveMetadataProviders)
 				r.Post("/system/transcoding", s.HandleSaveTranscodingSettings)
+				r.Post("/system/update", s.HandleAutoUpdate)
 				r.Post("/system/network", s.HandleSetNetwork)
 			})
 		})

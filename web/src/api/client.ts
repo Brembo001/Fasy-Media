@@ -150,6 +150,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ hw_accel }),
     }),
+  checkUpdates: () => request<import('../types').UpdateStatus>('/system/updates'),
+  autoUpdate: () =>
+    request<{ status: string; commit: string; restarting: boolean }>('/system/update', {
+      method: 'POST',
+    }),
   searchSubtitles: (q: string, lang = 'bg,en') =>
     request<import('../types').SubtitleSearchResult[]>(
       `/subtitles/search?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(lang)}`,

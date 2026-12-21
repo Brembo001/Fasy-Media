@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bookmark, Check, Clock, ExternalLink, Film, PlaySquare, Radio, SlidersHorizontal, Tv } from 'lucide-react'
+import { Bookmark, Check, Clock, DownloadCloud, ExternalLink, FileText, Film, PlaySquare, Radio, SlidersHorizontal, Tv } from 'lucide-react'
 import { api } from '../api/client'
 import { MediaCard } from '../components/MediaCard'
 import { VideoPlayer } from '../components/VideoPlayer'
 import { YouTubePlayerModal } from '../components/YouTubePlayerModal'
 import { useAuth } from '../context/AuthContext'
-import type { DashboardData, MediaItem, YouTubeVideo } from '../types'
+import type { DashboardData, MediaItem, UpdateStatus, YouTubeVideo } from '../types'
 
 export function DashboardPage() {
   const { user } = useAuth()
+  const isAdmin = user?.role === 'admin'
   const [data, setData] = useState<DashboardData | null>(null)
   const [playing, setPlaying] = useState<MediaItem | null>(null)
   const [playingYT, setPlayingYT] = useState<YouTubeVideo | null>(null)
   const [customizing, setCustomizing] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState<UpdateStatus | null>(null)
+  const [showChangelog, setShowChangelog] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const [updateMsg, setUpdateMsg] = useState('')
 
   const defaultSections = {
     stats: true,
@@ -40,7 +45,21 @@ export function DashboardPage() {
 
   useEffect(() => {
     load()
+    api.checkUpdates().then(setUpdateInfo).catch(() => {})
   }, [])
+
+  const handleAutoUpdate = async () => {
+    setUpdating(true)
+    setUpdateMsg('Pulling latest code from GitHub and rebuilding (your data & media are preserved)...')
+    try {
+      await api.autoUpdate()
+      setUpdateMsg('Updated! Restarting server and reloading...')
+      setTimeout(() => window.location.reload(), 3000)
+    } catch (err) {
+      setUpdateMsg(err instanceof Error ? err.message : 'Auto-update failed')
+      setUpdating(false)
+    }
+  }
 
   const toggleSection = async (key: string) => {
     const next = { ...sections, [key]: !sections[key] }
@@ -89,6 +108,64 @@ export function DashboardPage() {
           Customize Dashboard
         </button>
       </div>
+
+      {/* GitHub Update Notification Banner */}
+      {updateInfo?.update_available && (
+        <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/20 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <DownloadCloud className="h-5 w-5 text-indigo-400 shrink-0" />
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  New update available on GitHub ({updateInfo.ahead_count} commit{updateInfo.ahead_count === 1 ? '' : 's'} ahead)
+                </p>
+                <p className="text-xs text-zinc-400">
+                  Current: <code className="text-zinc-300">{updateInfo.current_commit.slice(0, 7)}</code> → Latest:{' '}
+                  <code className="text-indigo-300">{updateInfo.latest_commit.slice(0, 7)}</code> (your database, settings & media are safe)
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowChangelog(!showChangelog)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#262b36] bg-[#13161c] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:text-white"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {showChangelog ? 'Hide Changelog' : 'Changelog'}
+              </button>
+              {isAdmin && (
+                <button
+                  onClick={handleAutoUpdate}
+                  disabled={updating}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  <DownloadCloud className="h-3.5 w-3.5" />
+                  {updating ? 'Updating...' : 'Auto-Update'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {updateMsg && <p className="text-xs text-indigo-200">{updateMsg}</p>}
+
+          {showChangelog && (
+            <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-lg border border-[#262b36] bg-[#0b0d10] p-3">
+              {updateInfo.changelog.slice(0, Math.max(updateInfo.ahead_count, 5)).map((c) => (
+                <div key={c.sha} className="flex items-baseline justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <code className="mr-2 text-indigo-400">{c.short}</code>
+                    <span className="text-zinc-200">{c.message}</span>
+                  </div>
+                  <span className="shrink-0 text-[11px] text-zinc-500">
+                    {new Date(c.date).toLocaleDateString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {customizing && (
         <div className="rounded-xl border border-[#262b36] bg-[#13161c] p-4">
