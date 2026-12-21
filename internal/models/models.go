@@ -155,13 +155,14 @@ type Notification struct {
 }
 
 type MediaStats struct {
-	TotalMovies          int `json:"total_movies"`
-	TotalEpisodes        int `json:"total_episodes"`
-	TotalShows           int `json:"total_shows"`
-	TotalVideos          int `json:"total_videos"`
-	TotalTracks          int `json:"total_tracks"`
-	TotalYouTubeChannels int `json:"total_youtube_channels"`
-	UnwatchedYouTube     int `json:"unwatched_youtube"`
+	TotalMovies          int   `json:"total_movies"`
+	TotalEpisodes        int   `json:"total_episodes"`
+	TotalShows           int   `json:"total_shows"`
+	TotalVideos          int   `json:"total_videos"`
+	TotalTracks          int   `json:"total_tracks"`
+	TotalYouTubeChannels int   `json:"total_youtube_channels"`
+	UnwatchedYouTube     int   `json:"unwatched_youtube"`
+	TotalWatchSeconds    int64 `json:"total_watch_seconds"`
 }
 
 type DashboardResponse struct {

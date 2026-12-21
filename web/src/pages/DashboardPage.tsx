@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bookmark, Check, ExternalLink, Film, PlaySquare, Radio, SlidersHorizontal, Tv } from 'lucide-react'
+import { Bookmark, Check, Clock, ExternalLink, Film, PlaySquare, Radio, SlidersHorizontal, Tv } from 'lucide-react'
 import { api } from '../api/client'
 import { MediaCard } from '../components/MediaCard'
 import { VideoPlayer } from '../components/VideoPlayer'
@@ -115,11 +115,16 @@ export function DashboardPage() {
 
       {/* Stats */}
       {sections.stats && (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <StatCard label="Movies" value={data.stats.total_movies} icon={<Film className="h-4 w-4 text-zinc-400" />} />
           <StatCard label="TV Shows" value={data.stats.total_shows} sub={`${data.stats.total_episodes} episodes`} icon={<Tv className="h-4 w-4 text-zinc-400" />} />
           <StatCard label="YouTube Channels" value={data.stats.total_youtube_channels} icon={<Radio className="h-4 w-4 text-zinc-400" />} />
           <StatCard label="Unwatched Videos" value={data.stats.unwatched_youtube} icon={<PlaySquare className="h-4 w-4 text-zinc-400" />} />
+          <StatCard
+            label="Total Watch Time"
+            value={formatTotalWatch(data.stats.total_watch_seconds)}
+            icon={<Clock className="h-4 w-4 text-indigo-400" />}
+          />
         </div>
       )}
 
@@ -300,7 +305,15 @@ export function DashboardPage() {
   )
 }
 
-function StatCard({ label, value, sub, icon }: { label: string; value: number; sub?: string; icon: React.ReactNode }) {
+function formatTotalWatch(sec: number): string {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  if (h > 0) return `${h}h ${m}m`
+  if (m > 0) return `${m}m`
+  return `${sec}s`
+}
+
+function StatCard({ label, value, sub, icon }: { label: string; value: number | string; sub?: string; icon: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-[#1e222b] bg-[#13161c] p-4">
       <div className="flex items-center justify-between">

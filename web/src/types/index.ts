@@ -146,6 +146,7 @@ export interface MediaStats {
   total_tracks: number
   total_youtube_channels: number
   unwatched_youtube: number
+  total_watch_seconds: number
 }
 
 export interface DashboardData {

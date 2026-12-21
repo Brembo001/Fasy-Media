@@ -124,14 +124,23 @@ export function VideoPlayer({ media, onClose, onSelectMedia, onProgressSaved }: 
     }
   }, [media.id, streamUrl, media.direct_play, media.position_seconds])
 
-  // Periodic progress persistence
+  // Periodic progress persistence + watch time counter
   useEffect(() => {
     const save = () => {
       const el = videoRef.current
       if (!el || el.currentTime < 2) return
       api.saveProgress(media.id, el.currentTime, el.duration || duration).catch(() => {})
     }
-    const timer = setInterval(save, 10000)
+    const timer = setInterval(() => {
+      save()
+      const el = videoRef.current
+      if (el && !el.paused) {
+        api
+          .addWatchTime(10)
+          .then((r) => window.dispatchEvent(new CustomEvent('fasy:watchtime', { detail: r.total_seconds })))
+          .catch(() => {})
+      }
+    }, 10000)
     return () => {
       clearInterval(timer)
       save()

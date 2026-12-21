@@ -78,8 +78,45 @@ func (s *Server) HandleDashboard(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN youtube_user_state s ON s.video_db_id = v.id AND s.user_id = ?
 		WHERE COALESCE(s.watched, 0) = 0
 	`, claims.UserID).Scan(&resp.Stats.UnwatchedYouTube)
+	_ = s.DB.QueryRowContext(ctx, `
+		SELECT COALESCE(total_seconds, 0) FROM user_watch_stats WHERE user_id = ?
+	`, claims.UserID).Scan(&resp.Stats.TotalWatchSeconds)
 
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) HandleGetWatchTime(w http.ResponseWriter, r *http.Request) {
+	claims := GetClaims(r.Context())
+	var total int64
+	_ = s.DB.QueryRowContext(r.Context(), `SELECT COALESCE(total_seconds, 0) FROM user_watch_stats WHERE user_id = ?`, claims.UserID).Scan(&total)
+	writeJSON(w, http.StatusOK, map[string]int64{"total_seconds": total})
+}
+
+func (s *Server) HandleAddWatchTime(w http.ResponseWriter, r *http.Request) {
+	claims := GetClaims(r.Context())
+	var req struct {
+		Seconds int64 `json:"seconds"`
+	}
+	if err := readJSON(r, &req); err != nil || req.Seconds <= 0 || req.Seconds > 300 {
+		writeError(w, http.StatusBadRequest, "seconds must be between 1 and 300")
+		return
+	}
+
+	_, err := s.DB.ExecContext(r.Context(), `
+		INSERT INTO user_watch_stats (user_id, total_seconds, updated_at)
+		VALUES (?, ?, CURRENT_TIMESTAMP)
+		ON CONFLICT(user_id) DO UPDATE SET
+			total_seconds = user_watch_stats.total_seconds + excluded.total_seconds,
+			updated_at = CURRENT_TIMESTAMP
+	`, claims.UserID, req.Seconds)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to record watch time")
+		return
+	}
+
+	var total int64
+	_ = s.DB.QueryRowContext(r.Context(), `SELECT total_seconds FROM user_watch_stats WHERE user_id = ?`, claims.UserID).Scan(&total)
+	writeJSON(w, http.StatusOK, map[string]int64{"total_seconds": total})
 }
 
 func (s *Server) HandleListNotifications(w http.ResponseWriter, r *http.Request) {

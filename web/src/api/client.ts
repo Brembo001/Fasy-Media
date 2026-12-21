@@ -64,6 +64,12 @@ export const api = {
     }),
 
   dashboard: () => request<DashboardData>('/dashboard'),
+  getWatchTime: () => request<{ total_seconds: number }>('/stats/watch-time'),
+  addWatchTime: (seconds: number) =>
+    request<{ total_seconds: number }>('/stats/watch-time', {
+      method: 'POST',
+      body: JSON.stringify({ seconds }),
+    }),
   notifications: () => request<NotificationItem[]>('/notifications'),
   readAllNotifications: () => request<{ status: string }>('/notifications/read-all', { method: 'POST' }),
 

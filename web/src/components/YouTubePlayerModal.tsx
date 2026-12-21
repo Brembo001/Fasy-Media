@@ -31,6 +31,17 @@ export function YouTubePlayerModal({
     api.sponsorBlock(video.video_id).then(setSegments).catch(() => {})
   }, [video.video_id])
 
+  // Record watch time every 10s while YouTube player modal is open
+  useEffect(() => {
+    const timer = setInterval(() => {
+      api
+        .addWatchTime(10)
+        .then((r) => window.dispatchEvent(new CustomEvent('fasy:watchtime', { detail: r.total_seconds })))
+        .catch(() => {})
+    }, 10000)
+    return () => clearInterval(timer)
+  }, [video.video_id])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()

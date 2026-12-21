@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   Bell,
+  Clock,
   Film,
   Home,
   LogOut,
@@ -34,6 +35,7 @@ export function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [showNotifs, setShowNotifs] = useState(false)
+  const [watchSeconds, setWatchSeconds] = useState(0)
 
   const loadNotifications = () => {
     api.notifications().then(setNotifications).catch(() => {})
@@ -41,14 +43,25 @@ export function Layout() {
 
   useEffect(() => {
     loadNotifications()
+    api.getWatchTime().then((r) => setWatchSeconds(r.total_seconds)).catch(() => {})
+
+    const onWatchTime = (e: Event) => {
+      const detail = (e as CustomEvent<number>).detail
+      if (typeof detail === 'number') setWatchSeconds(detail)
+    }
+    window.addEventListener('fasy:watchtime', onWatchTime)
+
     const token = getToken()
-    if (!token) return
+    if (!token) return () => window.removeEventListener('fasy:watchtime', onWatchTime)
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = new WebSocket(`${proto}//${window.location.host}/api/ws?token=${encodeURIComponent(token)}`)
     ws.onmessage = () => {
       loadNotifications()
     }
-    return () => ws.close()
+    return () => {
+      window.removeEventListener('fasy:watchtime', onWatchTime)
+      ws.close()
+    }
   }, [])
 
   const unreadCount = notifications.filter((n) => !n.read).length
@@ -136,6 +149,14 @@ export function Layout() {
           </div>
 
           <div className="relative flex items-center gap-3">
+            <div
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#262b36] bg-[#13161c] px-3 py-1.5 font-mono text-xs text-zinc-300"
+              title="Total Watch Time"
+            >
+              <Clock className="h-3.5 w-3.5 text-indigo-400" />
+              <span>{formatWatchTime(watchSeconds)}</span>
+            </div>
+
             <button
               onClick={() => setShowNotifs(!showNotifs)}
               className="relative rounded-lg border border-[#262b36] bg-[#13161c] p-2 text-zinc-300 transition hover:border-zinc-600 hover:text-white"
@@ -195,4 +216,13 @@ export function Layout() {
       </div>
     </div>
   )
+}
+
+function formatWatchTime(sec: number): string {
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  if (h > 0) return `${h}h ${m}m`
+  if (m > 0) return `${m}m ${s}s`
+  return `${s}s`
 }

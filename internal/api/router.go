@@ -30,6 +30,8 @@ func (s *Server) Router() http.Handler {
 			r.Put("/auth/preferences", s.HandleUpdatePreferences)
 
 			r.Get("/dashboard", s.HandleDashboard)
+			r.Get("/stats/watch-time", s.HandleGetWatchTime)
+			r.Post("/stats/watch-time", s.HandleAddWatchTime)
 			r.Get("/notifications", s.HandleListNotifications)
 			r.Post("/notifications/read-all", s.HandleReadAllNotifications)
 			r.Get("/system/network", s.HandleGetNetwork)
